@@ -7,16 +7,9 @@ function hsv(h, s, v, o){
   if(i===0){o[0]=v;o[1]=t;o[2]=p}else if(i===1){o[0]=q;o[1]=v;o[2]=p}else if(i===2){o[0]=p;o[1]=v;o[2]=t}
   else if(i===3){o[0]=p;o[1]=q;o[2]=v}else if(i===4){o[0]=t;o[1]=p;o[2]=v}else{o[0]=v;o[1]=p;o[2]=q}
 }
-const colTmp = [0,0,0];
-const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, green, blue: three neighbours add up to white */
-const primaryOf = f => (f.iz + f.per) % 3;
-function pickColor(a, f){
-  if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; return; }
-  if(S.color === 'white'){ colTmp[0]=0.80; colTmp[1]=0.90; colTmp[2]=1.0; }
-  else if(S.color === 'blue'){ colTmp[0]=0.22; colTmp[1]=0.52; colTmp[2]=1.0; }
-  else if(S.color === 'amber'){ colTmp[0]=1.0; colTmp[1]=0.60; colTmp[2]=0.24; }
-  else hsv(a / TAU, 0.82, 1, colTmp);
-}
+const lightCol = [1,1,1];            /* every spotlight shares one colour, picked on the colour wheel */
+function setLightColor(){ hsv(S.hue, S.sat, 1, lightCol); }
+setLightColor();
 const amb = [0,0,0];
 function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
@@ -55,9 +48,6 @@ function evalMode(mode, f, ph, k, A, arms){
        inside stays dark and the grazing points pile up into a bright shell: a hollow ball. */
     const zc = DEPTH / 2, ux = -p[0], uy = -p[1], uz = zc - z, d = Math.hypot(ux, uy, uz);
     let R = Math.min(Math.max(A, 0.3), 1.8);
-    /* with the three primaries, each colour grazes a slightly different, slowly breathing radius,
-       so the white shell splits into shifting rainbow fringes */
-    if(S.color === 'rgb') R *= 1 + 0.08*Math.sin(ph*0.7 + primaryOf(f)*TAU/3);
     const beamR = 0.04 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
     const sa = Math.min((R + beamR) / d, 0.98), ca = Math.sqrt(1 - sa*sa);
     const hx = ux/d, hy = uy/d, hz = uz/d;                                   /* toward the centre */
@@ -88,7 +78,7 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = k*z - ph;
     /* facing walls swing in opposite senses, so each centre line splits into a parallel pair;
        the two pairs together open a square window around the axis */
-    const u = Math.sin(ev.a + (f.face >= 2 && S.wings === 'alt' ? Math.PI/2 : 0));
+    const u = Math.sin(ev.a);
     const sgn = (f.face === 0 || f.face === 3) ? 1 : -1;
     const off = (sgn*1.4*A + 0.6*f.c)*u;
     ev.dx = f.n[0]*4 + f.s[0]*off; ev.dy = f.n[1]*4 + f.s[1]*off;
@@ -112,62 +102,34 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = arms*f.phi + k*z - ph;
   }
 }
-let autoT = 0;                       /* clock for the slow transitions, in seconds */
-const lat = {x:0, y:0, z:0, r:0, g:0, b:0};
-function evalLateral(mode, f, ph, k, A, arms){
-  /* a pattern's swing away from "straight across", plus its colour times brightness */
-  evalMode(mode, f, ph, k, A, arms);
-  const nx = f.n[0], ny = f.n[1], inv = 1 / Math.max(ev.dx*nx + ev.dy*ny, 0.05);
-  let x = ev.dx*inv - nx, y = ev.dy*inv - ny, z = ev.dz*inv;
-  const l = Math.hypot(x, y, z), c = l > 6 ? 6/l : 1;
-  lat.x = x*c; lat.y = y*c; lat.z = z*c;
-  pickColor(ev.a, f);
-  lat.r = colTmp[0]*ev.I; lat.g = colTmp[1]*ev.I; lat.b = colTmp[2]*ev.I;
-}
+let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
 function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
-  const split = S.mix === 'split' && nm > 1, seq = S.mix === 'seq' && nm > 1;
-  const power = Math.pow(3 / (+S.rows), 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
-  let mA = modes[0], mB = null, w = 0;
-  if(seq){
-    /* hold a pattern for the first third of its slot, then ease into the next one */
-    const u = autoT / S.period, i0 = Math.floor(u), fr = u - i0;
-    const t = Math.min(Math.max((fr - 0.33) / 0.67, 0), 1);
-    w = t*t*t*(t*(t*6 - 15) + 10);
-    mA = modes[i0 % nm]; if(w > 0) mB = modes[(i0 + 1) % nm];
-  }
+  const split = S.mix === 'split' && nm > 1;
+  const power = Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
+  const cr = lightCol[0], cg = lightCol[1], cb = lightCol[2];
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
-    let dx, dy, dz, r, g, b;
-    if(seq){
-      evalLateral(mA, f, ph, k, A, arms);
-      let lx = lat.x, ly = lat.y, lz = lat.z; r = lat.r; g = lat.g; b = lat.b;
-      if(mB){
-        evalLateral(mB, f, ph, k, A, arms);
-        lx += (lat.x - lx)*w; ly += (lat.y - ly)*w; lz += (lat.z - lz)*w;
-        r += (lat.r - r)*w; g += (lat.g - g)*w; b += (lat.b - b)*w;
-      }
-      dx = nx + lx; dy = ny + ly; dz = lz;
-    } else if(nm === 1 || split){
+    let dx, dy, dz, I;
+    if(nm === 1 || split){
       /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
       evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
-      dx = ev.dx; dy = ev.dy; dz = ev.dz;
-      pickColor(ev.a, f); r = colTmp[0]*ev.I; g = colTmp[1]*ev.I; b = colTmp[2]*ev.I;
+      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */
-      let lx = 0, ly = 0, lz = 0, I = 1, a = 0;
+      let lx = 0, ly = 0, lz = 0; I = 1;
       for(let m = 0; m < nm; m++){
         evalMode(modes[m], f, ph, k, A, arms);
         const inv = 1 / Math.max(ev.dx*nx + ev.dy*ny, 0.05);
-        lx += ev.dx*inv - nx; ly += ev.dy*inv - ny; lz += ev.dz*inv; I *= ev.I; a += ev.a;
+        lx += ev.dx*inv - nx; ly += ev.dy*inv - ny; lz += ev.dz*inv; I *= ev.I;
       }
       const ll = Math.hypot(lx, ly, lz), c = ll > 6 ? 6/ll : 1;   /* keep the head within about 80 degrees of tilt */
       dx = nx + lx*c; dy = ny + ly*c; dz = lz*c;
-      pickColor(a / nm, f); r = colTmp[0]*I; g = colTmp[1]*I; b = colTmp[2]*I;
     }
-    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, r*power, g*power, b*power);
+    I *= power;
+    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, cr*I, cg*I, cb*I);
   }
   instCount = n;
   const s = 1 / Math.max(n, 1);

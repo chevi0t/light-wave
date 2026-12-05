@@ -5,7 +5,7 @@ const HX = 2, HY = 2, NC = 13, INSET = 0.03, MAX_DEPTH = 20;
 const nzFor = d => Math.floor((d - 0.4) / 0.3 + 1e-6) + 1;   /* 30 cm pitch along the depth */
 let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
-const S = {modes:['helix'], mix:'sum', wings:'square', follow:'calm', sens:1, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:'3', color:'white', depth:10, playing:true};
+const S = {modes:['helix'], mix:'sum', follow:'calm', sens:1, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:3, hue:0.58, sat:0.2, depth:10, playing:true};
 const DESC = {
   helix:'各断面のスポットが1点に集光し、焦点が奥へ向かってらせんを描きます。',
   vortex:'全ビームが中心軸のまわりの円に接するように傾き、渦の目が奥行き方向に脈動します。',
@@ -18,7 +18,13 @@ const DESC = {
   worm:'接する円を奥へ行くほど小さくし、漏斗状のトンネルを作ります。穴の中心は部屋の軸からずれて回り、トンネルがうねりながら奥へ続きます。',
   sphere:'全ビームを部屋中央の球に接するように当てます。球の内側には光が入らず、中空の球が浮かびます。半径は「振幅・半径」で変わります。'
 };
-const ROWS = {'1':[6], '3':[2,6,10], '5':[0,3,6,9,12], '13':[0,1,2,3,4,5,6,7,8,9,10,11,12]};
+/* n rows out of the 13 grid lines, centred and spread evenly (at most 4 lines = 1.2 m apart);
+   3 gives [2,6,10], 5 gives [0,3,6,9,12] and 13 fills the wall */
+function rowsFor(n){
+  const s = Math.min(4, 12 / Math.max(n - 1, 1)), out = [];
+  for(let j = 0; j < n; j++){ const o = (j - (n - 1)/2) * s; out.push(6 + Math.sign(o) * Math.round(Math.abs(o))); }
+  return out;
+}
 const FACES = {lr:[0,1], lrc:[0,1,3], all:[0,1,2,3]};
 let fixtures = [];
 const MAXI = 4 * NC * nzFor(MAX_DEPTH);
@@ -29,7 +35,7 @@ let instCount = 0;
 function buildFixtures(){
   fixtures = [];
   NZ = nzFor(DEPTH);
-  const faces = FACES[S.faces], rows = ROWS[S.rows];
+  const faces = FACES[S.faces], rows = rowsFor(S.rows);
   let per = 0;
   for(const f of faces){
     for(const j of rows){
