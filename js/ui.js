@@ -17,6 +17,7 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     if(group.dataset.key === 'faces') buildFixtures();
     if(group.dataset.key === 'mix') syncModes();
+    if(group.dataset.key === 'color') $('#colorbox').classList.toggle('off', S.color !== 'single');
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
   });
 });
@@ -79,6 +80,7 @@ function syncColor(){
   wheel.setAttribute('aria-valuetext', '色相 ' + Math.round(S.hue*360) + '°、彩度 ' + Math.round(S.sat*100) + '%');
 }
 function pickAt(e){
+  if(S.color !== 'single') selectColorMode('single');
   const r = wheel.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width * 2 - 1, dy = (e.clientY - r.top) / r.height * 2 - 1;
   S.sat = Math.min(Math.hypot(dx, dy), 1); S.hue = hueAt(dx, dy); syncColor();
 }
@@ -86,9 +88,10 @@ wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId
 wheel.addEventListener('pointermove', e => { if(wheel.hasPointerCapture(e.pointerId)) pickAt(e); });
 wheel.addEventListener('keydown', e => {
   const step = {ArrowLeft:[-1/72,0], ArrowRight:[1/72,0], ArrowUp:[0,0.05], ArrowDown:[0,-0.05]}[e.key]; if(!step) return;
-  e.preventDefault(); S.hue = (S.hue + step[0] + 1) % 1; S.sat = Math.min(Math.max(S.sat + step[1], 0), 1); syncColor();
+  e.preventDefault(); if(S.color !== 'single') selectColorMode('single'); S.hue = (S.hue + step[0] + 1) % 1; S.sat = Math.min(Math.max(S.sat + step[1], 0), 1); syncColor();
 });
-$('#color-white').addEventListener('click', () => { S.sat = 0; syncColor(); });
+function selectColorMode(v){ document.querySelector('[data-key="color"] [data-val="' + v + '"]').click(); }
+$('#color-white').addEventListener('click', () => { if(S.color !== 'single') selectColorMode('single'); S.sat = 0; syncColor(); });
 syncColor();
 
 buildFixtures();
