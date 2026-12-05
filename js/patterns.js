@@ -8,7 +8,10 @@ function hsv(h, s, v, o){
   else if(i===3){o[0]=p;o[1]=q;o[2]=v}else if(i===4){o[0]=t;o[1]=p;o[2]=v}else{o[0]=v;o[1]=p;o[2]=q}
 }
 const colTmp = [0,0,0];
-function pickColor(a){
+const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, green, blue: three neighbours add up to white */
+const primaryOf = f => (f.iz + f.per) % 3;
+function pickColor(a, f){
+  if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; return; }
   if(S.color === 'white'){ colTmp[0]=0.80; colTmp[1]=0.90; colTmp[2]=1.0; }
   else if(S.color === 'blue'){ colTmp[0]=0.22; colTmp[1]=0.52; colTmp[2]=1.0; }
   else if(S.color === 'amber'){ colTmp[0]=1.0; colTmp[1]=0.60; colTmp[2]=0.24; }
@@ -47,6 +50,26 @@ function evalMode(mode, f, ph, k, A, arms){
     if(mode === 'wave'){ ev.a = k*z - ph + psi; off = A*Math.sin(ev.a); }
     else { ev.a = k*z + (Math.cos(ph + psi) < 0 ? Math.PI : 0); off = A*Math.sin(k*z)*Math.cos(ph + psi); }
     ev.dx = f.n[0]*4 + f.s[0]*off; ev.dy = f.n[1]*4 + f.s[1]*off;
+  } else if(mode === 'sphere'){
+    /* Every beam grazes one sphere at the middle of the room. No beam enters it, so the mist
+       inside stays dark and the grazing points pile up into a bright shell: a hollow ball. */
+    const zc = DEPTH / 2, ux = -p[0], uy = -p[1], uz = zc - z, d = Math.hypot(ux, uy, uz);
+    let R = Math.min(Math.max(A, 0.3), 1.8);
+    /* with the three primaries, each colour grazes a slightly different, slowly breathing radius,
+       so the white shell splits into shifting rainbow fringes */
+    if(S.color === 'rgb') R *= 1 + 0.08*Math.sin(ph*0.7 + primaryOf(f)*TAU/3);
+    const beamR = 0.04 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
+    const sa = Math.min((R + beamR) / d, 0.98), ca = Math.sqrt(1 - sa*sa);
+    const hx = ux/d, hy = uy/d, hz = uz/d;                                   /* toward the centre */
+    const el = Math.hypot(hx, hy), e1x = -hy/el, e1y = hx/el;                /* e1 = z × h, e2 = h × e1 */
+    const e2x = -hz*e1y, e2y = hz*e1x, e2z = hx*e1y - hy*e1x;
+    const psi = ph + TAU*f.rnd;                                              /* where on the rim this beam grazes: spread evenly, all circling */
+    const cs = Math.cos(psi)*sa, sn = Math.sin(psi)*sa;
+    ev.dx = ca*hx + cs*e1x + sn*e2x; ev.dy = ca*hy + cs*e1y + sn*e2y; ev.dz = ca*hz + sn*e2z;
+    const dn = ev.dx*f.n[0] + ev.dy*f.n[1];
+    const far = Math.abs(uz) - (R + 1.0);                                    /* fixtures far down the room stay dark, so the ball stands alone */
+    ev.I = 0.8 * Math.min(Math.max(dn/0.12, 0), 1) * (far > 0 ? Math.max(1 - far/2, 0) : 1);
+    ev.a = psi;
   } else if(mode === 'twist'){
     /* every beam in a cross-section runs parallel; the shared direction rotates with depth */
     const th = 0.5*(k*z + ph);
@@ -98,7 +121,7 @@ function evalLateral(mode, f, ph, k, A, arms){
   let x = ev.dx*inv - nx, y = ev.dy*inv - ny, z = ev.dz*inv;
   const l = Math.hypot(x, y, z), c = l > 6 ? 6/l : 1;
   lat.x = x*c; lat.y = y*c; lat.z = z*c;
-  pickColor(ev.a);
+  pickColor(ev.a, f);
   lat.r = colTmp[0]*ev.I; lat.g = colTmp[1]*ev.I; lat.b = colTmp[2]*ev.I;
 }
 function computeBeams(ph){
@@ -131,7 +154,7 @@ function computeBeams(ph){
       /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
       evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
       dx = ev.dx; dy = ev.dy; dz = ev.dz;
-      pickColor(ev.a); r = colTmp[0]*ev.I; g = colTmp[1]*ev.I; b = colTmp[2]*ev.I;
+      pickColor(ev.a, f); r = colTmp[0]*ev.I; g = colTmp[1]*ev.I; b = colTmp[2]*ev.I;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */
       let lx = 0, ly = 0, lz = 0, I = 1, a = 0;
@@ -142,7 +165,7 @@ function computeBeams(ph){
       }
       const ll = Math.hypot(lx, ly, lz), c = ll > 6 ? 6/ll : 1;   /* keep the head within about 80 degrees of tilt */
       dx = nx + lx*c; dy = ny + ly*c; dz = lz*c;
-      pickColor(a / nm); r = colTmp[0]*I; g = colTmp[1]*I; b = colTmp[2]*I;
+      pickColor(a / nm, f); r = colTmp[0]*I; g = colTmp[1]*I; b = colTmp[2]*I;
     }
     writeInst(n++, p[0],p[1],p[2], dx,dy,dz, r*power, g*power, b*power);
   }
