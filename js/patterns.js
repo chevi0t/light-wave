@@ -97,6 +97,51 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = k*z - ph + psi;
     const off = 0.5*A*(Math.sin(ev.a) + Math.sin(1.22*k*z - 1.1*ph + psi));
     ev.dx = f.n[0]*4 + f.s[0]*off; ev.dy = f.n[1]*4 + f.s[1]*off;
+
+  /* ----- patterns composed for the view from the entrance ----- */
+  } else if(mode === 'string'){
+    /* String art: the fixture at angle phi aims at the wall point at angle m*phi. The straight beams wrap a
+       curve (cardioid at m = 2, nephroid at m = 3 ...). m rests on whole numbers and eases between them. */
+    const u = ph*0.08, st = Math.floor(u), t = Math.min(Math.max((u - st - 0.55) / 0.45, 0), 1);
+    const sp = st + t*t*t*(t*(t*6 - 15) + 10), span = 2*arms, w = ((sp % span) + span) % span;
+    const m = 2 + arms - Math.abs(w - arms);
+    const q = m*f.phi + 0.25*ph + 0.03*k*z;
+    const cq = Math.cos(q), sq = Math.sin(q), sc = 1.97 / Math.max(Math.abs(cq), Math.abs(sq));
+    ev.dx = cq*sc - p[0]; ev.dy = sq*sc - p[1];
+    const dn = (ev.dx*f.n[0] + ev.dy*f.n[1]) / (Math.hypot(ev.dx, ev.dy) || 1);
+    ev.I = Math.min(Math.max(dn/0.15, 0), 1);          /* a target on the fixture's own wall would skim it: fade out */
+    ev.a = q;
+  } else if(mode === 'kaleido'){
+    /* Rows take turns among N beam directions, so each cross-section is a lattice of N sets of parallel lines
+       (three sets give triangles and six-pointed stars). The lattice turns with depth. */
+    const N = arms + 1, th = 0.35*ph + 0.03*k*z + Math.PI*(f.per % N)/N;
+    let ux = Math.cos(th), uy = Math.sin(th);
+    const dn = ux*f.n[0] + uy*f.n[1];
+    if(dn < 0){ ux = -ux; uy = -uy; }
+    const t = Math.min(Math.max((Math.abs(dn) - 0.2) / 0.35, 0), 1);
+    ev.dx = ux; ev.dy = uy; ev.I = t*t*(3 - 2*t);
+    ev.a = 2*th;
+  } else if(mode === 'worm'){
+    /* A funnel: beams graze a circle that shrinks toward the back wall, with ripples running into it. */
+    const rc = Math.min(Math.max((0.25 + 0.85*A) * (1 - 0.78*z/DEPTH) * (1 + 0.22*Math.sin(k*z - ph)), 0.1), f.rxy*0.98);
+    const ta = f.phi + Math.acos(rc / f.rxy);
+    ev.dx = rc*Math.cos(ta) - p[0]; ev.dy = rc*Math.sin(ta) - p[1]; ev.dz = 0.9;
+    ev.a = arms*f.phi + k*z - ph;
+  } else if(mode === 'petal'){
+    /* Beams graze a lobed outline instead of a circle: the grazing radius swells and shrinks with the angle,
+       which leaves a flower-shaped dark opening. The petals deepen and flatten, and the flower turns slowly. */
+    const N = arms + 2, r0 = Math.min(0.4 + 0.6*A, 1.1), e = 0.48 + 0.26*Math.sin(ph*0.6), rot = 0.3*ph + 0.03*k*z;
+    let ta = f.phi + Math.acos(r0 / f.rxy), rc = r0;
+    for(let it = 0; it < 2; it++){ rc = Math.min(r0*(1 + e*Math.cos(N*ta + rot)), 1.75); ta = f.phi + Math.acos(Math.min(rc / f.rxy, 1)); }
+    ev.dx = rc*Math.cos(ta) - p[0]; ev.dy = rc*Math.sin(ta) - p[1];
+    ev.a = N*ta + rot;
+  } else if(mode === 'lid'){
+    /* Beams graze an ellipse that opens and closes vertically, leaving an eye-shaped dark opening. */
+    ev.a = 0.5*k*z - ph;
+    const ae = 1.8, b = 0.12 + Math.min(1.3*A, 1.68)*(0.5 + 0.5*Math.sin(ev.a)), sy = ae/b;
+    const qy = p[1]*sy, rq = Math.hypot(p[0], qy);                 /* stretch space so the ellipse becomes a circle */
+    const ta = Math.atan2(qy, p[0]) + (p[0]*p[1] >= 0 ? 1 : -1) * Math.acos(Math.min(ae/rq, 1));
+    ev.dx = ae*Math.cos(ta) - p[0]; ev.dy = ae*Math.sin(ta)/sy - p[1];
   }
 }
 let autoT = 0;                       /* clock for the slow transitions, in seconds */
@@ -114,7 +159,7 @@ function evalLateral(mode, f, ph, k, A, arms){
 function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
   const split = S.mix === 'split' && nm > 1, seq = S.mix === 'seq' && nm > 1;
-  const power = Math.pow(3 / (+S.rows), 0.5) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
+  const power = Math.pow(3 / (+S.rows), 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
   let mA = modes[0], mB = null, w = 0;
   if(seq){
     /* hold a pattern for the first third of its slot, then ease into the next one */
