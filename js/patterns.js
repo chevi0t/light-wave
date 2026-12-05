@@ -7,9 +7,17 @@ function hsv(h, s, v, o){
   if(i===0){o[0]=v;o[1]=t;o[2]=p}else if(i===1){o[0]=q;o[1]=v;o[2]=p}else if(i===2){o[0]=p;o[1]=v;o[2]=t}
   else if(i===3){o[0]=p;o[1]=q;o[2]=v}else if(i===4){o[0]=t;o[1]=p;o[2]=v}else{o[0]=v;o[1]=p;o[2]=q}
 }
-const lightCol = [1,1,1];            /* every spotlight shares one colour, picked on the colour wheel */
+const lightCol = [1,1,1];            /* the single colour picked on the colour wheel */
 function setLightColor(){ hsv(S.hue, S.sat, 1, lightCol); }
 setLightColor();
+const colTmp = [0,0,0];
+const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, green, blue: three neighbours add up to white */
+const primaryOf = f => (f.iz + f.per) % 3;
+function pickColor(a, f){
+  if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
+  else if(S.color === 'phase') hsv(a / TAU, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
+  else { colTmp[0]=lightCol[0]; colTmp[1]=lightCol[1]; colTmp[2]=lightCol[2]; }
+}
 const amb = [0,0,0];
 function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
@@ -48,6 +56,9 @@ function evalMode(mode, f, ph, k, A, arms){
        inside stays dark and the grazing points pile up into a bright shell: a hollow ball. */
     const zc = DEPTH / 2, ux = -p[0], uy = -p[1], uz = zc - z, d = Math.hypot(ux, uy, uz);
     let R = Math.min(Math.max(A, 0.3), 1.8);
+    /* with the three primaries, each colour grazes a slightly different, slowly breathing radius,
+       so the white shell splits into shifting rainbow fringes */
+    if(S.color === 'rgb') R *= 1 + 0.08*Math.sin(ph*0.7 + primaryOf(f)*TAU/3);
     const beamR = 0.04 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
     const sa = Math.min((R + beamR) / d, 0.98), ca = Math.sqrt(1 - sa*sa);
     const hx = ux/d, hy = uy/d, hz = uz/d;                                   /* toward the centre */
@@ -107,29 +118,29 @@ function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
   const split = S.mix === 'split' && nm > 1;
   const power = Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
-  const cr = lightCol[0], cg = lightCol[1], cb = lightCol[2];
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
-    let dx, dy, dz, I;
+    let dx, dy, dz, I, a;
     if(nm === 1 || split){
       /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
       evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
-      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I;
+      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */
-      let lx = 0, ly = 0, lz = 0; I = 1;
+      let lx = 0, ly = 0, lz = 0; I = 1; a = 0;
       for(let m = 0; m < nm; m++){
         evalMode(modes[m], f, ph, k, A, arms);
         const inv = 1 / Math.max(ev.dx*nx + ev.dy*ny, 0.05);
-        lx += ev.dx*inv - nx; ly += ev.dy*inv - ny; lz += ev.dz*inv; I *= ev.I;
+        lx += ev.dx*inv - nx; ly += ev.dy*inv - ny; lz += ev.dz*inv; I *= ev.I; a += ev.a;
       }
       const ll = Math.hypot(lx, ly, lz), c = ll > 6 ? 6/ll : 1;   /* keep the head within about 80 degrees of tilt */
-      dx = nx + lx*c; dy = ny + ly*c; dz = lz*c;
+      dx = nx + lx*c; dy = ny + ly*c; dz = lz*c; a /= nm;
     }
     I *= power;
-    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, cr*I, cg*I, cb*I);
+    pickColor(a, f);
+    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I);
   }
   instCount = n;
   const s = 1 / Math.max(n, 1);
