@@ -26,7 +26,7 @@ function applyDepth(){
   if(curView) setView(curView, false); else { goal = null; cam.t[2] *= DEPTH/old; }
 }
 const angleOut = $('#angle-o');
-const NAMES = {helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', pulse:'パルス', sheet:'光のシート', sparkle:'きらめき', sphere:'中空の球'};
+const NAMES = {helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
 function syncModes(changed){
   if(changed && !modeBoxes.some(b => b.checked)) changed.checked = true;   /* at least one pattern stays on */

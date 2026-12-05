@@ -97,19 +97,6 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = k*z - ph + psi;
     const off = 0.5*A*(Math.sin(ev.a) + Math.sin(1.22*k*z - 1.1*ph + psi));
     ev.dx = f.n[0]*4 + f.s[0]*off; ev.dy = f.n[1]*4 + f.s[1]*off;
-  } else if(mode === 'sheet'){
-    ev.a = k*z - ph;
-    ev.I = 2.4 * Math.pow(0.5 + 0.5*Math.cos(ev.a), 40);
-    ev.dx = f.n[0]*4; ev.dy = f.n[1]*4;
-  } else if(mode === 'sparkle'){
-    const tt = ph*0.9 + f.rnd*7, slot = Math.floor(tt), h = Math.sin(f.rnd*91.7 + slot*78.233)*43758.5453, seed = h - Math.floor(h);
-    ev.I = seed < fx.spark ? 2.6 * Math.pow(Math.sin(Math.PI*(tt - slot)), 2) : 0;
-    ev.a = seed*TAU*6;
-    ev.dx = f.n[0]*4; ev.dy = f.n[1]*4;
-  } else {
-    ev.a = k*z - ph;
-    ev.I = 0.03 + 1.7 * Math.pow(0.5 + 0.5*Math.cos(ev.a), 6);
-    ev.dx = f.n[0]*4; ev.dy = f.n[1]*4; ev.dz = 0.7*A*Math.sin(ev.a);
   }
 }
 let autoT = 0;                       /* clock for the slow transitions, in seconds */

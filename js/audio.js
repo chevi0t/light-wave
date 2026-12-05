@@ -12,7 +12,7 @@ const FOLLOW = {
   normal:{up:4,   down:1.5,  bUp:12, bDown:4,   flash:0.40, push:0.20, pd:4,  sp0:0.50, sp1:0.90},
   quick: {up:30,  down:5,    bUp:30, bDown:5,   flash:0.60, push:0.45, pd:14, sp0:0.45, sp1:1.30}
 };
-const fx = {amp:1, gain:1, angle:1, spark:0.16};      /* what the sound currently does to the lights */
+const fx = {amp:1, gain:1, angle:1};      /* what the sound currently does to the lights */
 function ensureCtx(){
   if(!AU.ctx){
     const C = window.AudioContext || window.webkitAudioContext;
@@ -155,7 +155,6 @@ function analyse(dt){
   fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass : 1;
   fx.gain = live && R.bright ? 0.3 + 1.0*AU.bLevel + F.flash*AU.beat : 1;
   fx.angle = live && R.angle ? 0.6 + 1.0*AU.sMid : 1;
-  fx.spark = live ? 0.04 + 0.5*AU.high : 0.16;
   if(live){
     mEl.b.style.height = (2 + 46*AU.bass) + 'px'; mEl.m.style.height = (2 + 46*AU.mid) + 'px'; mEl.h.style.height = (2 + 46*AU.high) + 'px';
     mEl.k.style.opacity = 0.15 + 0.85*AU.beat;
