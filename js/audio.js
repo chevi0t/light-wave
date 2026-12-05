@@ -99,28 +99,52 @@ function startSong(key){
 }
 const statusEl = $('#astatus');
 function say(msg){ statusEl.textContent = msg; statusEl.hidden = !msg; }
+function captureError(e){
+  const n = e && (e.name !== 'Error' ? e.name : e.message);
+  switch(n){
+    case 'insecure': return '安全な接続（https または localhost）で開いたページでしか音を取り込めません。'
+      + 'ファイルをサーバーで配信する場合は http://localhost か https のアドレスで開いてください。';
+    case 'unsupported': return 'このブラウザーは再生中の音の取り込みに対応していません。PC版の Chrome か Edge でお試しください。';
+    case 'noaudio': return '音声が共有されませんでした。共有ダイアログで「Chrome タブ」から音の出ているタブを選び、'
+      + '「タブの音声も共有する」をオンにしてください（Mac ではウィンドウや画面全体を選ぶと音声は共有できません）。';
+    case 'noctx': return 'このブラウザーでは音声機能が使えません。';
+    case 'NotAllowedError': return '共有が許可されませんでした。ダイアログでキャンセルした場合はもう一度お試しください。'
+      + 'Claude 上のプレビューなど、埋め込まれたページでは共有自体が禁止されていることがあります。'
+      + 'Mac で画面収録の許可がない場合は、システム設定の「プライバシーとセキュリティ」→「画面とシステムオーディオ収録」でブラウザーを許可してください。';
+    case 'NotFoundError': case 'NotReadableError': case 'AbortError':
+      return '共有を開始できませんでした（' + n + '）。他のアプリが画面を収録していないか確かめて、もう一度お試しください。';
+    default: return '音の取り込みに失敗しました（' + (e && (e.name + ': ' + e.message)) + '）。';
+  }
+}
+let srcSeq = 0;
 async function setSource(key){
+  const seq = ++srcSeq;
   stopSound(); AU.src = 'off'; say('');
   if(key !== 'off'){
     try{
       ensureCtx();
       if(key === 'capture'){
+        if(!window.isSecureContext) throw new Error('insecure');
         if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('unsupported');
-        const st = await navigator.mediaDevices.getDisplayMedia({video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+        /* Chrome/Edge: open the dialog on the tab list with "share tab audio" on, and keep this page out of it */
+        const st = await navigator.mediaDevices.getDisplayMedia({
+          video:{displaySurface:'browser'},
+          audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, suppressLocalAudioPlayback:false},
+          selfBrowserSurface:'exclude', preferCurrentTab:false, surfaceSwitching:'include', systemAudio:'include'});
+        if(seq !== srcSeq){ st.getTracks().forEach(t => t.stop()); return; }      /* another source was picked meanwhile */
         if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); throw new Error('noaudio'); }
+        if(AU.ctx.state !== 'running' && S.playing) await AU.ctx.resume();     /* the await above can leave the context suspended */
         AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only, never played back */
-        st.getAudioTracks()[0].addEventListener('ended', () => { if(AU.src === 'capture') setSource('off'); });
-        say('取り込み中：共有したタブ・画面の音に反応しています。');
+        st.getTracks().forEach(t => t.addEventListener('ended', () => { if(AU.stream === st) setSource('off'); }));
+        say('取り込み中：共有したタブ・画面の音に反応しています。音が出ていないとメーターは動きません。');
       } else {
         startSong(key);
         say('合成サンプル「' + SONGS[key].name + '」を再生中（' + SONGS[key].bpm + ' BPM）。この場で生成している音です。');
       }
     } catch(e){
       key = 'off';
-      say(e.message === 'unsupported' ? 'このブラウザーは再生中の音の取り込みに対応していません。PC版の Chrome か Edge でお試しください。'
-        : e.message === 'noaudio' ? '音声が共有されませんでした。共有ダイアログでタブを選び、「タブの音声も共有」をオンにしてください。'
-        : e.message === 'noctx' ? 'このブラウザーでは音声機能が使えません。'
-        : '共有が許可されませんでした。Claude 上のこのページでは画面・音声の共有が使えません。github.io に公開した版でお試しください。');
+      console.warn('sound source failed:', e);
+      say(captureError(e));
     }
   }
   AU.src = key;
