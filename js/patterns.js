@@ -99,10 +99,16 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.dx = f.n[0]*4 + f.s[0]*off; ev.dy = f.n[1]*4 + f.s[1]*off;
 
   } else if(mode === 'worm'){
-    /* A funnel: beams graze a circle that shrinks toward the back wall, with ripples running into it. */
-    const rc = Math.min(Math.max((0.25 + 0.85*A) * (1 - 0.78*z/DEPTH) * (1 + 0.22*Math.sin(k*z - ph)), 0.1), f.rxy*0.98);
-    const ta = f.phi + Math.acos(rc / f.rxy);
-    ev.dx = rc*Math.cos(ta) - p[0]; ev.dy = rc*Math.sin(ta) - p[1]; ev.dz = 0.9;
+    /* A funnel: beams graze a circle that shrinks toward the back wall, with ripples running into it.
+       The circle's centre sits off the room axis and orbits it, further out toward the back and only
+       slightly later at each depth: the tunnel bends as a whole, so the hole stays open to the entrance
+       while it swings around the middle. */
+    const rc = Math.min(Math.max((0.25 + 0.85*A) * (1 - 0.78*z/DEPTH) * (1 + 0.22*Math.sin(k*z - ph)), 0.1), 1.25);
+    const ecc = Math.min(0.15 + 0.55*z/DEPTH, 1.75 - rc), th = ph - 0.15*k*z;
+    const cx = ecc*Math.cos(th), cy = ecc*Math.sin(th);
+    const vx = p[0] - cx, vy = p[1] - cy, dist = Math.hypot(vx, vy);
+    const ta = Math.atan2(vy, vx) + Math.acos(Math.min(rc / dist, 1));
+    ev.dx = cx + rc*Math.cos(ta) - p[0]; ev.dy = cy + rc*Math.sin(ta) - p[1]; ev.dz = 0.9;
     ev.a = arms*f.phi + k*z - ph;
   }
 }
