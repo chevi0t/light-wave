@@ -1,0 +1,74 @@
+'use strict';
+/* Vertex buffers for beams and room, and the HDR render targets. */
+
+/* ---------- geometry ---------- */
+const instVAO = gl.createVertexArray();
+gl.bindVertexArray(instVAO);
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+const instBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+[[1,3,0],[2,3,3],[3,1,6],[4,3,7],[5,3,10]].forEach(([loc, size, off]) => {
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE*4, off*4);
+  gl.vertexAttribDivisor(loc, 1);
+});
+const wallVAO = gl.createVertexArray(), wallBuf = gl.createBuffer();
+gl.bindVertexArray(wallVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, wallBuf);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+const lineVAO = gl.createVertexArray(), lineBuf = gl.createBuffer();
+gl.bindVertexArray(lineVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+function buildRoom(){
+  const x = HX, y = HY, z = DEPTH, v = [];
+  const quad = (a,b,c,d,n) => { for(const p of [a,b,c,a,c,d]) v.push(p[0],p[1],p[2], n[0],n[1],n[2]); };
+  quad([-x,-y,0],[-x,-y,z],[-x,y,z],[-x,y,0],[1,0,0]);
+  quad([x,-y,0],[x,-y,z],[x,y,z],[x,y,0],[-1,0,0]);
+  quad([-x,-y,0],[x,-y,0],[x,-y,z],[-x,-y,z],[0,1,0]);
+  quad([-x,y,0],[x,y,0],[x,y,z],[-x,y,z],[0,-1,0]);
+  quad([-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z],[0,0,-1]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, wallBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  const c = [[-x,-y],[x,-y],[x,y],[-x,y]], l = [];
+  for(let i = 0; i < 4; i++){ const a = c[i], b = c[(i+1)%4];
+    l.push(a[0],a[1],0, b[0],b[1],0,  a[0],a[1],z, b[0],b[1],z,  a[0],a[1],0, a[0],a[1],z); }
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(l), gl.DYNAMIC_DRAW);
+}
+buildRoom();
+const fsVAO = gl.createVertexArray();
+gl.bindVertexArray(null);
+
+/* ---------- render targets (HDR when the device allows it) ---------- */
+const HDR = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+function target(){ return {tex:gl.createTexture(), fbo:gl.createFramebuffer(), w:0, h:0}; }
+function sizeTarget(t, w, h){
+  t.w = w; t.h = h;
+  gl.bindTexture(gl.TEXTURE_2D, t.tex);
+  if(HDR) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, t.fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
+}
+const scene = target(), bA = target(), bB = target();
+let scale = 1, cw = 0, ch = 0;
+function resize(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2) * scale;
+  const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
+  if(w === cw && h === ch) return;
+  cw = w; ch = h; canvas.width = w; canvas.height = h;
+  sizeTarget(scene, w, h);
+  const qw = Math.max(2, w >> 2), qh = Math.max(2, h >> 2);
+  sizeTarget(bA, qw, qh); sizeTarget(bB, qw, qh);
+}
+new ResizeObserver(resize).observe(canvas);

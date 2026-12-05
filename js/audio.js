@@ -1,0 +1,163 @@
+'use strict';
+/* Sound input: capture of playing audio or synthesized samples, reduced to band levels and beats. */
+
+const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
+            bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
+            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0};
+/* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
+   envelopes; brightness may follow faster, since dimming is not limited by motors.
+   up/down: envelope rates per second, push: phase added per beat (rad), pd: how quickly that push is spent */
+const FOLLOW = {
+  calm:  {up:0.9, down:0.45, bUp:3,  bDown:1.2, flash:0.15, push:0.07, pd:2,  sp0:0.65, sp1:0.45},
+  normal:{up:4,   down:1.5,  bUp:12, bDown:4,   flash:0.40, push:0.20, pd:4,  sp0:0.50, sp1:0.90},
+  quick: {up:30,  down:5,    bUp:30, bDown:5,   flash:0.60, push:0.45, pd:14, sp0:0.45, sp1:1.30}
+};
+const fx = {amp:1, gain:1, angle:1, spark:0.16};      /* what the sound currently does to the lights */
+function ensureCtx(){
+  if(!AU.ctx){
+    const C = window.AudioContext || window.webkitAudioContext;
+    if(!C) throw new Error('noctx');
+    const c = AU.ctx = new C();
+    AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.5; AU.ana.minDecibels = -85; AU.ana.maxDecibels = -18;
+    AU.data = new Uint8Array(AU.ana.frequencyBinCount);
+    AU.out = c.createGain(); AU.out.gain.value = S.vol;
+    const comp = c.createDynamicsCompressor(); AU.out.connect(comp); comp.connect(c.destination);
+    const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0);
+    for(let i = 0; i < d.length; i++) d[i] = Math.random()*2 - 1;
+    AU.noise = nb;
+  }
+  if(AU.ctx.state === 'suspended' && S.playing) AU.ctx.resume();
+}
+function stopSound(){
+  clearInterval(AU.timer); AU.timer = 0;
+  if(AU.bus){ const b = AU.bus; b.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.04); setTimeout(() => b.disconnect(), 500); AU.bus = null; }
+  if(AU.node){ AU.node.disconnect(); AU.node = null; }
+  if(AU.stream){ AU.stream.getTracks().forEach(t => t.stop()); AU.stream = null; }
+}
+function envl(g, t, a, peak, d){ g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function tone(o, type, f0, f1, t, a, peak, d, cutoff){
+  const c = AU.ctx, os = c.createOscillator(), g = c.createGain();
+  os.type = type; os.frequency.setValueAtTime(f0, t);
+  if(f1 !== f0) os.frequency.exponentialRampToValueAtTime(f1, t + d*0.45);
+  envl(g, t, a, peak, d);
+  let n = os;
+  if(cutoff){ const fl = c.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = cutoff; os.connect(fl); n = fl; }
+  n.connect(g); g.connect(o); os.start(t); os.stop(t + a + d + 0.05);
+}
+function hiss(o, t, peak, d, type, freq){
+  const c = AU.ctx, sr = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  sr.buffer = AU.noise; sr.loop = true; fl.type = type; fl.frequency.value = freq;
+  envl(g, t, 0.002, peak, d); sr.connect(fl); fl.connect(g); g.connect(o); sr.start(t, Math.random()*0.5); sr.stop(t + d + 0.05);
+}
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+const kickDrum = (o, t, g) => tone(o, 'sine', 150, 42, t, 0.002, g, 0.28);
+const snare = (o, t, g) => { hiss(o, t, g, 0.15, 'bandpass', 1700); tone(o, 'sine', 210, 140, t, 0.002, g*0.6, 0.1); };
+/* Samples are generated on the spot, one sixteenth note at a time. */
+const SONGS = {
+  four:{name:'4つ打ち', bpm:126, step(o, i, t, d){
+    const st = i % 16, root = [33,33,36,31][(i >> 4) % 4];
+    if(st % 4 === 0) kickDrum(o, t, 0.9);
+    if(st % 4 === 2) hiss(o, t, 0.28, 0.05, 'highpass', 7000);
+    if(st === 4 || st === 12) hiss(o, t, 0.3, 0.13, 'bandpass', 1700);
+    if(st % 4 !== 0){ const f = mtof(root + (st % 8 === 6 ? 12 : 0)); tone(o, 'sawtooth', f, f, t, 0.004, 0.2, d*0.9, 520); }
+    if(st === 0) [0,3,7,10].forEach(k => { const f = mtof(root + 36 + k); tone(o, 'sawtooth', f, f, t, 0.02, 0.07, d*7, 1800); });
+  }},
+  breaks:{name:'ブレイクビーツ', bpm:88, step(o, i, t, d){
+    const st = i % 16, root = 31 + [0,0,3,5][(i >> 4) % 4];
+    if(st === 0 || st === 7 || st === 10) kickDrum(o, t, 0.85);
+    if(st === 4 || st === 12) snare(o, t, 0.4);
+    if(st % 2 === 0) hiss(o, t, 0.2, 0.035, 'highpass', 8000);
+    if(st === 15) hiss(o, t, 0.12, 0.14, 'highpass', 6000);
+    if(st === 0 || st === 10){ const f = mtof(root); tone(o, 'sine', f, f, t, 0.01, 0.5, d*(st ? 4 : 6)); }
+  }},
+  ambient:{name:'アンビエント', bpm:60, step(o, i, t, d){
+    const st = i % 32, ch = [[45,52,57,60,64],[41,48,57,60,65],[43,50,55,59,62],[40,47,55,59,64]][(i >> 5) % 4];
+    if(st === 0){
+      ch.forEach(m => { const f = mtof(m); tone(o, 'sawtooth', f*1.003, f*1.003, t, 2.5, 0.05, 6, 1100); tone(o, 'sawtooth', f*0.997, f*0.997, t, 2.5, 0.05, 6, 1100); });
+      const f = mtof(ch[0] - 12); tone(o, 'sine', f, f, t, 1.5, 0.3, 6);
+    }
+    if(st === 6 || st === 13 || st === 19 || st === 27){
+      const f = mtof(ch[1 + Math.floor(Math.random()*4)] + 24);
+      tone(o, 'sine', f, f, t, 0.005, 0.16, 1.8); tone(o, 'sine', f*2.01, f*2.01, t, 0.005, 0.05, 0.9);
+    }
+  }},
+  minimal:{name:'ミニマル', bpm:100, step(o, i, t, d){
+    const st = i % 16;
+    if(st % 8 === 0) kickDrum(o, t, 0.95);
+    if(st === 0) tone(o, 'sine', 41, 41, t, 0.3, 0.3, d*15);
+    if(st % 4 === 2) hiss(o, t, 0.15, 0.02, 'highpass', 9000);
+  }}
+};
+function startSong(key){
+  const song = SONGS[key], c = AU.ctx, bus = c.createGain(), d = 60 / song.bpm / 4;
+  bus.connect(AU.ana); bus.connect(AU.out); AU.bus = bus;
+  let step = 0, next = c.currentTime + 0.08;
+  AU.timer = setInterval(() => {
+    if(next < c.currentTime - 0.05) next = c.currentTime + 0.02;        /* tab was in the background: skip ahead */
+    while(next < c.currentTime + 0.12){ song.step(bus, step++, next, d); next += d; }
+  }, 25);
+}
+const statusEl = $('#astatus');
+function say(msg){ statusEl.textContent = msg; statusEl.hidden = !msg; }
+async function setSource(key){
+  stopSound(); AU.src = 'off'; say('');
+  if(key !== 'off'){
+    try{
+      ensureCtx();
+      if(key === 'capture'){
+        if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('unsupported');
+        const st = await navigator.mediaDevices.getDisplayMedia({video:true, audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}});
+        if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); throw new Error('noaudio'); }
+        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only, never played back */
+        st.getAudioTracks()[0].addEventListener('ended', () => { if(AU.src === 'capture') setSource('off'); });
+        say('取り込み中：共有したタブ・画面の音に反応しています。');
+      } else {
+        startSong(key);
+        say('合成サンプル「' + SONGS[key].name + '」を再生中（' + SONGS[key].bpm + ' BPM）。この場で生成している音です。');
+      }
+    } catch(e){
+      key = 'off';
+      say(e.message === 'unsupported' ? 'このブラウザーは再生中の音の取り込みに対応していません。PC版の Chrome か Edge でお試しください。'
+        : e.message === 'noaudio' ? '音声が共有されませんでした。共有ダイアログでタブを選び、「タブの音声も共有」をオンにしてください。'
+        : e.message === 'noctx' ? 'このブラウザーでは音声機能が使えません。'
+        : '共有が許可されませんでした。Claude 上のこのページでは画面・音声の共有が使えません。github.io に公開した版でお試しください。');
+    }
+  }
+  AU.src = key;
+  $('#meter').hidden = key === 'off';
+  document.querySelectorAll('[data-src]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === key)));
+}
+const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk')};
+function analyse(dt){
+  const on = AU.src !== 'off' && AU.ana && S.playing;
+  let rb = 0, rm = 0, rh = 0;
+  if(on){
+    AU.ana.getByteFrequencyData(AU.data);
+    const hz = AU.ctx.sampleRate / AU.ana.fftSize, d = AU.data;
+    const band = (lo, hi) => { let a = Math.max(1, Math.round(lo/hz)), b = Math.min(d.length - 1, Math.round(hi/hz)), sum = 0;
+      for(let i = a; i <= b; i++) sum += d[i]; return sum / ((b - a + 1) * 255); };
+    rb = band(35, 160); rm = band(160, 2000); rh = band(2000, 10000);
+    /* a beat is a jump in bass energy well above its recent average */
+    AU.since += dt;
+    AU.avg += (rb - AU.avg) * (1 - Math.exp(-dt*1.6));
+    if(rb > AU.avg*1.18 + 0.03 && rb - AU.prev > 0.03 && AU.since > 0.2){ AU.beat = 1; AU.mom += FOLLOW[S.follow].push; AU.since = 0; }
+    AU.prev = rb; AU.raw = [rb, rm, rh];
+  }
+  const follow = (cur, raw, floor, gain) => { const v = Math.min(Math.max((raw - floor) * gain * S.sens, 0), 1);
+    return cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5))); };
+  AU.bass = follow(AU.bass, rb, 0.18, 1.7); AU.mid = follow(AU.mid, rm, 0.05, 1.9); AU.high = follow(AU.high, rh, 0.02, 2.6);
+  AU.level = 0.5*AU.bass + 0.3*AU.mid + 0.2*AU.high;
+  AU.beat *= Math.exp(-dt*5);
+  const live = AU.src !== 'off', R = S.react;
+  const F = FOLLOW[S.follow], ease = (cur, v, up, down) => cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? up : down)));
+  AU.sBass = ease(AU.sBass, AU.bass, F.up, F.down); AU.sMid = ease(AU.sMid, AU.mid, F.up, F.down);
+  AU.sLevel = ease(AU.sLevel, AU.level, F.up, F.down); AU.bLevel = ease(AU.bLevel, AU.level, F.bUp, F.bDown);
+  fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass : 1;
+  fx.gain = live && R.bright ? 0.3 + 1.0*AU.bLevel + F.flash*AU.beat : 1;
+  fx.angle = live && R.angle ? 0.6 + 1.0*AU.sMid : 1;
+  fx.spark = live ? 0.04 + 0.5*AU.high : 0.16;
+  if(live){
+    mEl.b.style.height = (2 + 46*AU.bass) + 'px'; mEl.m.style.height = (2 + 46*AU.mid) + 'px'; mEl.h.style.height = (2 + 46*AU.high) + 'px';
+    mEl.k.style.opacity = 0.15 + 0.85*AU.beat;
+  }
+}

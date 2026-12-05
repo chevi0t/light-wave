@@ -1,0 +1,157 @@
+'use strict';
+/* GLSL sources and program setup. BEAM_FS holds the mist scattering model. */
+
+const INST_IN = `
+layout(location=0) in vec2 a_q;
+layout(location=1) in vec3 i_p;
+layout(location=2) in vec3 i_d;
+layout(location=3) in float i_len;
+layout(location=4) in vec3 i_col;
+layout(location=5) in vec3 i_n;
+uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan;`;
+const BEAM_VS = `#version 300 es
+precision highp float;${INST_IN}
+out vec3 v_w; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
+void main(){
+  float tl = (a_q.x*0.5+0.5) * i_len;
+  float r = u_r0 + u_tan*tl;
+  vec3 side = cross(i_d, u_cam - i_p);
+  float sl = length(side);
+  side = sl > 1e-4 ? side/sl : vec3(0.);
+  vec3 w = i_p + i_d*tl + side*a_q.y*r;
+  v_w = w; v_p = i_p; v_d = i_d; v_col = i_col;
+  gl_Position = dot(i_col, vec3(1.)) < 1e-4 ? vec4(2.,2.,2.,1.) : u_vp*vec4(w,1.);
+}`;
+const BEAM_FS = `#version 300 es
+precision highp float;
+in vec3 v_w; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
+uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_sigma; uniform float u_dens; uniform float u_time; uniform float u_gain;
+out vec4 o;
+float hash(vec3 p){ p = fract(p*0.3183099 + vec3(0.1,0.2,0.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x), f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x), mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x), f.y), f.z); }
+void main(){
+  vec3 rel = v_w - v_p;
+  float tl = dot(rel, v_d);
+  float r = u_r0 + u_tan*tl;
+  float s = length(rel - v_d*tl) / r;
+  if(s >= 1.) discard;
+  float prof = pow(1. - s*s, 1.5);                 /* chord through a soft-edged cone */
+  vec3 toCam = u_cam - v_w;
+  float dc = length(toCam);
+  float cosT = dot(v_d, toCam/dc);
+  float sinT = sqrt(max(1. - cosT*cosT, 0.));
+  float thick = 1. / max(sinT, 0.25);              /* longer path when looking along the beam */
+  const float g = 0.35;                            /* forward-scattering mist droplets */
+  float phase = (1.-g*g) / pow(1. + g*g - 2.*g*cosT, 1.5) / 0.738;
+  float fall = u_r0 / r;                           /* same flux through a widening cone */
+  float ext = exp(-u_sigma*(tl + 0.5*dc));
+  vec3 d1 = vec3(0.03, -0.05, 0.08)*u_time;
+  float mist = 0.6 + 0.55*vn(v_w*1.1 + d1) + 0.3*vn(v_w*3.1 - d1*1.7);
+  o = vec4(v_col * (prof*thick*phase*fall*ext*mist*u_dens*u_gain), 1.);
+}`;
+const SPOT_VS = `#version 300 es
+precision highp float;${INST_IN}
+out vec2 v_q; flat out vec3 v_col;
+void main(){
+  vec3 hit = i_p + i_d*i_len;
+  float nl = dot(i_n, i_n);
+  float cosi = max(abs(dot(i_d, i_n)), 0.2);
+  vec3 u = i_d - i_n*dot(i_d, i_n);
+  float ul = length(u);
+  u = ul > 1e-3 ? u/ul : normalize(cross(i_n, vec3(0.31,0.52,0.79)));
+  vec3 v = cross(i_n, u);
+  float r = u_r0 + u_tan*i_len;
+  vec3 w = hit + i_n*0.004 + u*a_q.x*r/cosi + v*a_q.y*r;
+  float fall = u_r0/r;
+  v_q = a_q; v_col = i_col * fall*fall*cosi;
+  bool hide = nl < 0.5 || dot(i_n, u_cam - hit) <= 0. || dot(i_col, vec3(1.)) < 1e-4;
+  gl_Position = hide ? vec4(2.,2.,2.,1.) : u_vp*vec4(w,1.);
+}`;
+const SPOT_FS = `#version 300 es
+precision highp float;
+in vec2 v_q; flat in vec3 v_col; uniform float u_gain; out vec4 o;
+void main(){ float s2 = dot(v_q,v_q); if(s2 >= 1.) discard; o = vec4(v_col*pow(1.-s2,1.5)*u_gain, 1.); }`;
+const GLOW_VS = `#version 300 es
+precision highp float;${INST_IN}
+uniform vec3 u_right; uniform vec3 u_up;
+out vec2 v_q; flat out vec3 v_col;
+void main(){
+  vec3 toCam = normalize(u_cam - i_p);
+  float facing = pow(max(dot(i_d, toCam), 0.), 10.);
+  float lum = clamp(dot(i_col, vec3(0.34)), 0., 1.);
+  float size = 0.045 + 0.24*facing*lum;
+  vec3 w = i_p + (u_right*a_q.x + u_up*a_q.y)*size;
+  v_q = a_q; v_col = vec3(0.020,0.025,0.034) + i_col*(0.25 + 5.*facing);
+  gl_Position = u_vp*vec4(w,1.);
+}`;
+const GLOW_FS = `#version 300 es
+precision highp float;
+in vec2 v_q; flat in vec3 v_col; out vec4 o;
+void main(){ float r2 = dot(v_q,v_q); if(r2 >= 1.) discard;
+  float a = (exp(-r2*9.) + 0.25*exp(-r2*2.5)) * (1.-r2); o = vec4(v_col*a, 1.); }`;
+const WALL_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_p; layout(location=1) in vec3 a_n;
+uniform mat4 u_vp; out vec3 v_w; out vec3 v_n;
+void main(){ v_w = a_p; v_n = a_n; gl_Position = u_vp*vec4(a_p,1.); }`;
+const WALL_FS = `#version 300 es
+precision highp float;
+in vec3 v_w; in vec3 v_n; uniform vec3 u_cam; uniform vec3 u_amb; uniform float u_sigma; uniform float u_dens; out vec4 o;
+void main(){
+  vec3 toCam = u_cam - v_w;
+  if(dot(v_n, toCam) <= 0.) discard;                /* walls between camera and room are removed */
+  vec3 g = abs(fract(v_w - 0.5) - 0.5) / max(fwidth(v_w), vec3(1e-5)) + abs(v_n)*1e3;
+  float line = 1. - clamp(min(min(g.x, g.y), g.z), 0., 1.);   /* 1 m grid */
+  vec3 base = vec3(0.0012,0.0015,0.0022) + vec3(0.006,0.0075,0.010)*line + u_amb*0.010;
+  float fog = exp(-u_sigma*length(toCam));
+  o = vec4(base*fog + u_amb*u_dens*0.012*(1.-fog), 1.);
+}`;
+const LINE_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 a_p; uniform mat4 u_vp;
+void main(){ gl_Position = u_vp*vec4(a_p,1.); }`;
+const LINE_FS = `#version 300 es
+precision highp float; out vec4 o; void main(){ o = vec4(0.020,0.026,0.036,1.); }`;
+const FS_VS = `#version 300 es
+precision highp float; out vec2 v_uv;
+void main(){ vec2 p = vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2)); v_uv = p; gl_Position = vec4(p*2.-1., 0., 1.); }`;
+const DOWN_FS = `#version 300 es
+precision highp float; in vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_px; out vec4 o;
+void main(){ vec3 c = texture(u_tex, v_uv + u_px*vec2(-1,-1)).rgb + texture(u_tex, v_uv + u_px*vec2(1,-1)).rgb
+  + texture(u_tex, v_uv + u_px*vec2(-1,1)).rgb + texture(u_tex, v_uv + u_px*vec2(1,1)).rgb; o = vec4(min(c*0.25, vec3(24.)), 1.); }`;
+const BLUR_FS = `#version 300 es
+precision highp float; in vec2 v_uv; uniform sampler2D u_tex; uniform vec2 u_dir; out vec4 o;
+void main(){ vec3 c = texture(u_tex, v_uv).rgb*0.227027;
+  c += (texture(u_tex, v_uv + u_dir*1.3846).rgb + texture(u_tex, v_uv - u_dir*1.3846).rgb)*0.316216;
+  c += (texture(u_tex, v_uv + u_dir*3.2308).rgb + texture(u_tex, v_uv - u_dir*3.2308).rgb)*0.070270;
+  o = vec4(c, 1.); }`;
+const COMP_FS = `#version 300 es
+precision highp float; in vec2 v_uv; uniform sampler2D u_scene; uniform sampler2D u_bloom; uniform float u_expo; uniform float u_bloomK; out vec4 o;
+void main(){
+  vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb*u_bloomK;
+  c = 1. - exp(-c*u_expo);
+  c = pow(c, vec3(1./2.2));
+  vec2 q = v_uv - 0.5; c *= 1. - 0.35*dot(q,q);
+  float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453);
+  o = vec4(c + (n-0.5)/255., 1.);
+}`;
+
+function prog(vs, fs){
+  const p = gl.createProgram();
+  for(const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]){
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error('shader:', gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error('link:', gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for(let i = 0; i < n; i++){ const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return {p, u};
+}
+const P = {
+  beam:prog(BEAM_VS, BEAM_FS), spot:prog(SPOT_VS, SPOT_FS), glow:prog(GLOW_VS, GLOW_FS), wall:prog(WALL_VS, WALL_FS),
+  line:prog(LINE_VS, LINE_FS), down:prog(FS_VS, DOWN_FS), blur:prog(FS_VS, BLUR_FS), comp:prog(FS_VS, COMP_FS)
+};
