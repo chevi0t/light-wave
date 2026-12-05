@@ -22,8 +22,8 @@
   </header>
   <p class="hint">ドラッグで回転<br>ピンチ／ホイールで拡大</p>
   <div class="views" role="group" aria-label="視点">
-    <button type="button" data-view="oblique" aria-pressed="true">斜め</button>
-    <button type="button" data-view="entrance" aria-pressed="false">入口</button>
+    <button type="button" data-view="entrance" aria-pressed="true">入口</button>
+    <button type="button" data-view="oblique" aria-pressed="false">斜め</button>
     <button type="button" data-view="inside" aria-pressed="false">室内</button>
     <button type="button" data-view="side" aria-pressed="false">側面</button>
   </div>
@@ -78,30 +78,19 @@
     <div class="ctl"><label for="vol">サンプル音量 <output id="vol-o"></output></label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></div>
     <div class="seg"><span>複数パターンの合成方法</span><div role="group" aria-label="複数パターンの合成方法" data-key="mix">
       <button type="button" data-val="sum" aria-pressed="true">重ね合わせ</button>
-      <button type="button" data-val="split" aria-pressed="false">灯具を分担</button>
-      <button type="button" data-val="seq" aria-pressed="false">順に変移</button></div></div>
+      <button type="button" data-val="split" aria-pressed="false">灯具を分担</button></div></div>
     <div class="seg"><span>ビーム角</span><div role="group" aria-label="ビーム角の変移" data-key="angleAuto">
       <button type="button" data-val="off" aria-pressed="true">固定</button>
       <button type="button" data-val="on" aria-pressed="false">ゆるやかに変移</button></div></div>
-    <div class="ctl wide"><label for="period">変移の周期（1パターンあたり） <output id="period-o"></output></label><input type="range" id="period" min="6" max="60" step="1" value="16"></div>
-    <div class="seg"><span>羽ばたきの中心</span><div role="group" aria-label="羽ばたきの中心" data-key="wings">
-      <button type="button" data-val="square" aria-pressed="true">四角に開く</button>
-      <button type="button" data-val="alt" aria-pressed="false">上下・左右を交互に</button></div></div>
+    <div class="ctl wide"><label for="period">ビーム角の変移の周期 <output id="period-o"></output></label><input type="range" id="period" min="6" max="60" step="1" value="16"></div>
     <div class="seg"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
       <button type="button" data-val="lr" aria-pressed="false">左右の壁</button>
       <button type="button" data-val="lrc" aria-pressed="false">＋天井</button>
       <button type="button" data-val="all" aria-pressed="true">全周4面</button></div></div>
-    <div class="seg"><span>1面あたりの列数（13列で全面30cmピッチ）</span><div role="group" aria-label="列数" data-key="rows">
-      <button type="button" data-val="1" aria-pressed="false">1列</button>
-      <button type="button" data-val="3" aria-pressed="true">3列</button>
-      <button type="button" data-val="5" aria-pressed="false">5列</button>
-      <button type="button" data-val="13" aria-pressed="false">13列</button></div></div>
-    <div class="seg"><span>光の色</span><div role="group" aria-label="光の色" data-key="color">
-      <button type="button" data-val="white" aria-pressed="true">白</button>
-      <button type="button" data-val="phase" aria-pressed="false">位相色</button>
-      <button type="button" data-val="blue" aria-pressed="false">青</button>
-      <button type="button" data-val="amber" aria-pressed="false">電球色</button>
-      <button type="button" data-val="rgb" aria-pressed="false">三原色</button></div></div>
+    <div class="ctl wide"><label for="rows">1面あたりの列数（13列で全面30cmピッチ） <output id="rows-o"></output></label><input type="range" id="rows" min="1" max="13" step="1" value="3"></div>
+    <div class="color wide"><span class="lbl">光の色 <output id="color-o"></output></span>
+      <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
+      <button type="button" class="src" id="color-white">白に戻す</button></div>
     <div class="ctl wide"><label for="depth">部屋の奥行き <output id="depth-o"></output></label><input type="range" id="depth" min="3" max="20" step="0.5" value="10"></div>
   </div>
 </section>

@@ -3,19 +3,19 @@
 
 const FMT = {
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
-  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', period:v => v + ' 秒', sens:v => (+v).toFixed(2) + '×', vol:v => Math.round(v*100) + ' %'
+  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', period:v => v + ' 秒', sens:v => (+v).toFixed(2) + '×', vol:v => Math.round(v*100) + ' %', rows:v => v + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');
   const sync = () => { S[key] = +el.value; out.textContent = FMT[key](el.value); };
-  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
+  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'rows') buildFixtures(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
 }
 document.querySelectorAll('.seg [data-key]').forEach(group => {
   group.addEventListener('click', e => {
     const b = e.target.closest('button'); if(!b) return;
     S[group.dataset.key] = b.dataset.val;
     group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    if(group.dataset.key === 'faces' || group.dataset.key === 'rows') buildFixtures();
+    if(group.dataset.key === 'faces') buildFixtures();
     if(group.dataset.key === 'mix') syncModes();
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
   });
@@ -33,7 +33,6 @@ function syncModes(changed){
   S.modes = modeBoxes.filter(b => b.checked).map(b => b.dataset.mode);
   modeBoxes.forEach(b => b.parentElement.classList.toggle('on', b.checked));
   $('#desc').textContent = S.modes.length === 1 ? DESC[S.modes[0]]
-    : S.mix === 'seq' ? S.modes.map(m => NAMES[m]).join(' → ') + '：首振りと明るさを補間しながら、順になだらかに移り変わります。'
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
       : '各パターンの振り角を足し合わせ、明るさは掛け合わせています。');
@@ -53,10 +52,49 @@ function setOpen(open){ settings.hidden = !open; toggle.setAttribute('aria-expan
 toggle.addEventListener('click', () => setOpen(settings.hidden));
 setOpen(window.innerWidth >= 900);
 
+/* colour wheel laid out like a painter's wheel: yellow at the top, green right, blue lower right,
+   purple at the bottom, red left; hue around the rim, white at the centre */
+const wheel = $('#wheel'), wdot = $('#wheel-dot'), colorOut = $('#color-o');
+const WH = [60, 120, 180, 240, 275, 330, 360, 390, 420];   /* hue in degrees at each eighth of a turn, clockwise from the top */
+function turnToHue(t){ const u = t*8, i = Math.min(Math.floor(u), 7); return ((WH[i] + (WH[i+1] - WH[i])*(u - i)) / 360) % 1; }
+function hueToTurn(h){ let d = h*360; if(d < 60) d += 360;
+  for(let i = 0; i < 8; i++) if(d <= WH[i+1]) return (i + (d - WH[i]) / (WH[i+1] - WH[i])) / 8; return 0; }
+function hueAt(x, y){ return turnToHue(((Math.atan2(x, -y) / TAU) % 1 + 1) % 1); }   /* x right, y down from the centre */
+(function drawWheel(){
+  const W = wheel.width, R = W/2, ctx = wheel.getContext('2d'), img = ctx.createImageData(W, W), d = img.data, c = [0,0,0];
+  for(let y = 0; y < W; y++) for(let x = 0; x < W; x++){
+    const dx = x + 0.5 - R, dy = y + 0.5 - R, r = Math.hypot(dx, dy) / R, o = (y*W + x)*4;
+    if(r > 1) continue;
+    hsv(hueAt(dx, dy), r, 1, c);
+    d[o] = c[0]*255; d[o+1] = c[1]*255; d[o+2] = c[2]*255; d[o+3] = Math.min((1 - r) * R * 1.5, 1) * 255;   /* soft rim */
+  }
+  ctx.putImageData(img, 0, 0);
+})();
+const hex2 = v => Math.round(v*255).toString(16).padStart(2, '0');
+function syncColor(){
+  setLightColor();
+  const a = hueToTurn(S.hue) * TAU, hexs = '#' + lightCol.map(hex2).join('');
+  wdot.style.left = 50 + 50*S.sat*Math.sin(a) + '%'; wdot.style.top = 50 - 50*S.sat*Math.cos(a) + '%';
+  wdot.style.background = hexs; colorOut.textContent = hexs.toUpperCase();
+  wheel.setAttribute('aria-valuetext', '色相 ' + Math.round(S.hue*360) + '°、彩度 ' + Math.round(S.sat*100) + '%');
+}
+function pickAt(e){
+  const r = wheel.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width * 2 - 1, dy = (e.clientY - r.top) / r.height * 2 - 1;
+  S.sat = Math.min(Math.hypot(dx, dy), 1); S.hue = hueAt(dx, dy); syncColor();
+}
+wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId); pickAt(e); });
+wheel.addEventListener('pointermove', e => { if(wheel.hasPointerCapture(e.pointerId)) pickAt(e); });
+wheel.addEventListener('keydown', e => {
+  const step = {ArrowLeft:[-1/72,0], ArrowRight:[1/72,0], ArrowUp:[0,0.05], ArrowDown:[0,-0.05]}[e.key]; if(!step) return;
+  e.preventDefault(); S.hue = (S.hue + step[0] + 1) % 1; S.sat = Math.min(Math.max(S.sat + step[1], 0), 1); syncColor();
+});
+$('#color-white').addEventListener('click', () => { S.sat = 0; syncColor(); });
+syncColor();
+
 buildFixtures();
 syncModes();
 setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 resize();
-setView('oblique', true);
+setView('entrance', true);
 ph = 0.9;
 requestAnimationFrame(frame);
