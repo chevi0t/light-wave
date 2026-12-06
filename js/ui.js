@@ -3,7 +3,7 @@
 
 const FMT = {
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
-  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', period:v => v + ' 秒', sens:v => (+v).toFixed(2) + '×', vol:v => Math.round(v*100) + ' %', rows:v => v + ' 列'
+  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', period:v => v + ' 秒', sens:v => (+v).toFixed(2) + '×', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');
@@ -16,11 +16,22 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     S[group.dataset.key] = b.dataset.val;
     group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     if(group.dataset.key === 'faces') buildFixtures();
+    if(group.dataset.key === 'shape') applyShape();
     if(group.dataset.key === 'mix') syncModes();
     if(group.dataset.key === 'color') $('#colorbox').classList.toggle('off', S.color !== 'single');
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
   });
 });
+/* box / cylinder / half cylinder: the walls, the lamps and the wording of the column slider change together */
+function applyShape(){
+  const box = S.shape === 'box';
+  $('#facesbox').classList.toggle('off', !box);
+  $('#facesbox [data-key]').setAttribute('aria-disabled', String(!box));
+  $('#rows-l').textContent = box ? '1面あたりの列数（13列で全面30cmピッチ）' : '円周の列数（' + (S.shape === 'cyl' ? '全周' : '半周') + '、11以上で30cmピッチ）';
+  $('#rows-o').textContent = FMT.rows(S.rows);
+  buildRoom(); buildFixtures();
+  if(curView) setView(curView, false);
+}
 function applyDepth(){
   const old = DEPTH; DEPTH = S.depth;
   buildRoom(); buildFixtures();

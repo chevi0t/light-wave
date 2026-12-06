@@ -14,11 +14,11 @@ function mul(a, b){ const o = new Float32Array(16);
   for(let c = 0; c < 4; c++) for(let r = 0; r < 4; r++) o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
   return o; }
 function viewOf(name){
-  const d = DEPTH;
-  if(name === 'entrance') return {yaw:0, pitch:0, dist:d*0.54 + 3.2, t:[0,0,d*0.54], wide:1.12};
+  const d = DEPTH, w = S.shape === 'semi' ? 1 : 0;   /* the half cylinder is twice as wide: step back */
+  if(name === 'entrance') return {yaw:0, pitch:0, dist:d*0.54 + 3.2 + 4*w, t:[0,0,d*0.54], wide:1.12};
   if(name === 'inside') return {yaw:0, pitch:-0.02, dist:d*0.56 - 0.6, t:[0,-0.3,d*0.56], wide:1};
-  if(name === 'side') return {yaw:-Math.PI/2, pitch:0.05, dist:6.5 + d*0.5, t:[0,0,d/2], wide:1.15};
-  return {yaw:-0.72, pitch:0.36, dist:5.4 + d*0.76, t:[0,-0.2,d/2], wide:1.25};
+  if(name === 'side') return {yaw:-Math.PI/2, pitch:0.05, dist:6.5 + d*0.5 + 3*w, t:[0,0,d/2], wide:1.15};
+  return {yaw:-0.72, pitch:0.36, dist:5.4 + d*0.76 + 3*w, t:[0,-0.2,d/2], wide:1.25};
 }
 let curView = null;
 const cam = {yaw:0, pitch:0, dist:10, t:[0,0,5]};

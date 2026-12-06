@@ -83,11 +83,15 @@
       <button type="button" data-val="off" aria-pressed="true">固定</button>
       <button type="button" data-val="on" aria-pressed="false">ゆるやかに変移</button></div></div>
     <div class="ctl wide"><label for="period">ビーム角の変移の周期 <output id="period-o"></output></label><input type="range" id="period" min="6" max="60" step="1" value="16"></div>
-    <div class="seg"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
+    <div class="seg"><span>部屋の形</span><div role="group" aria-label="部屋の形" data-key="shape">
+      <button type="button" data-val="box" aria-pressed="true">四角</button>
+      <button type="button" data-val="cyl" aria-pressed="false">円筒</button>
+      <button type="button" data-val="semi" aria-pressed="false">半円</button></div></div>
+    <div class="seg" id="facesbox"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
       <button type="button" data-val="lr" aria-pressed="false">左右の壁</button>
       <button type="button" data-val="lrc" aria-pressed="false">＋天井</button>
       <button type="button" data-val="all" aria-pressed="true">全周4面</button></div></div>
-    <div class="ctl wide"><label for="rows">1面あたりの列数（13列で全面30cmピッチ） <output id="rows-o"></output></label><input type="range" id="rows" min="1" max="13" step="1" value="3"></div>
+    <div class="ctl wide"><label for="rows"><span id="rows-l">1面あたりの列数（13列で全面30cmピッチ）</span> <output id="rows-o"></output></label><input type="range" id="rows" min="1" max="13" step="1" value="3"></div>
     <div class="seg"><span>光の色</span><div role="group" aria-label="光の色" data-key="color">
       <button type="button" data-val="single" aria-pressed="true">単色</button>
       <button type="button" data-val="phase" aria-pressed="false">位相色</button>
