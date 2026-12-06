@@ -22,6 +22,20 @@ const amb = [0,0,0];
 function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
   let L, nx, ny, nz = 0;
+  if(S.shape === 'bowl'){
+    /* inside the sphere around (0, 0, BOWL_R): where the ray meets it below the rim, else it leaves into the open */
+    const qx = px, qy = py, qz = pz - BOWL_R;
+    const bh = qx*dx + qy*dy + qz*dz, c = qx*qx + qy*qy + qz*qz - BOWL_R*BOWL_R;
+    L = -bh + Math.sqrt(Math.max(bh*bh - c, 0));
+    const hz = qz + dz*L;
+    if(hz > 0){ L = BOWL_SKY; nx = ny = 0; }
+    else { const hx = qx + dx*L, hy = qy + dy*L; nx = -hx/BOWL_R; ny = -hy/BOWL_R; nz = -hz/BOWL_R; }
+    const o = k * STRIDE;
+    inst[o]=px; inst[o+1]=py; inst[o+2]=pz; inst[o+3]=dx; inst[o+4]=dy; inst[o+5]=dz; inst[o+6]=Math.max(L,0);
+    inst[o+7]=r; inst[o+8]=g; inst[o+9]=b; inst[o+10]=nx; inst[o+11]=ny; inst[o+12]=nz;
+    amb[0]+=r; amb[1]+=g; amb[2]+=b;
+    return;
+  }
   if(S.shape === 'box'){
     const tx = dx > 1e-6 ? (HX-px)/dx : dx < -1e-6 ? (-HX-px)/dx : 1e9;
     const ty = dy > 1e-6 ? (HY-py)/dy : dy < -1e-6 ? (-HY-py)/dy : 1e9;
@@ -29,12 +43,11 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
     if(ty < L){ L = ty; nx = 0; ny = dy > 0 ? -1 : 1; }
   } else {
     /* curved wall: where the ray leaves the circle (the lamp sits just inside it) */
-    const {R, cy} = SHAPES[S.shape], qx = px, qy = py - cy;
+    const R = CYL_R, qx = px, qy = py;
     const a = dx*dx + dy*dy, bh = qx*dx + qy*dy, c = qx*qx + qy*qy - R*R;
     L = a > 1e-9 ? (-bh + Math.sqrt(Math.max(bh*bh - a*c, 0))) / a : 1e9;
     const hx = qx + dx*L, hy = qy + dy*L, hl = Math.hypot(hx, hy) || 1;
     nx = -hx/hl; ny = -hy/hl;
-    if(S.shape === 'semi' && dy < -1e-6){ const tf = (-HY - py)/dy; if(tf < L){ L = tf; nx = 0; ny = 1; } }   /* the flat floor */
   }
   const tz = dz > 1e-6 ? (DEPTH-pz)/dz : dz < -1e-6 ? (0-pz)/dz : 1e9;
   if(tz < L){ L = tz; nx = 0; ny = 0; nz = dz > 0 ? -1 : 0; } /* entrance side is open: no wall spot */
@@ -82,6 +95,7 @@ function evalMode(mode, f, ph, k, A, arms){
     const far = Math.abs(uz) - (R + 1.0);                                    /* fixtures far down the room stay dark, so the ball stands alone */
     ev.I = 0.8 * Math.min(Math.max(dn/0.12, 0), 1) * (far > 0 ? Math.max(1 - far/2, 0) : 1);
     ev.a = psi;
+    return;                          /* already aimed in 3D: no tilt in the bowl */
   } else if(mode === 'twist'){
     /* every beam in a cross-section runs parallel; the shared direction rotates with depth */
     const th = 0.5*(k*z + ph);
@@ -123,13 +137,15 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.dx = cx + rc*Math.cos(ta) - p[0]; ev.dy = cy + rc*Math.sin(ta) - p[1]; ev.dz = 0.9;
     ev.a = arms*f.phi + k*z - ph;
   }
+  if(S.shape === 'bowl') ev.dz += BOWL_LIFT * Math.hypot(ev.dx, ev.dy);   /* bowl: every beam tilts up out of it */
 }
 let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
 function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
   const split = S.mix === 'split' && nm > 1;
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
-    : Math.pow(12 / colCount, 0.8) * (S.shape === 'semi' ? 0.7 : 1)) * fx.gain;   /* longer throws in the half cylinder */
+    : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
+    : Math.pow(12 / colCount, 0.8)) * fx.gain;
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){

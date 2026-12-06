@@ -28,10 +28,15 @@ function frame(now){
   computeBeams(ph);
 
   const asp = cw/ch, cp = Math.cos(cam.pitch);
-  const eye = [cam.t[0] + cam.dist*Math.sin(cam.yaw)*cp, cam.t[1] + cam.dist*Math.sin(cam.pitch), cam.t[2] - cam.dist*Math.cos(cam.yaw)*cp];
+  let eye = [cam.t[0] + cam.dist*Math.sin(cam.yaw)*cp, cam.t[1] + cam.dist*Math.sin(cam.pitch), cam.t[2] - cam.dist*Math.cos(cam.yaw)*cp];
   const half = 25*Math.PI/180;
   const fovy = asp >= 1 ? 2*half : Math.min(2*Math.atan(Math.tan(half)/asp), 1.75);
-  const V = lookAt(eye, cam.t), vp = mul(persp(fovy, asp, 0.05, 80), V.m);
+  const V = lookAt(eye, cam.t);
+  let vp = mul(persp(fovy, asp, 0.05, 80), V.m);
+  if(S.shape === 'bowl'){
+    /* the bowl is simulated like the tunnel, its axis along z; on screen that axis points up */
+    vp = mul(vp, BOWL_M); eye = toSim(eye); V.right = toSim(V.right); V.up = toSim(V.up);
+  }
   const sigma = 0.01 + 0.16*S.mist, dens = 0.03 + 1.7*S.mist;
   let angle = S.angle;
   if(S.angleAuto === 'on'){
@@ -63,7 +68,7 @@ function frame(now){
     gl.uniformMatrix4fv(pr.u.u_vp, false, vp); gl.uniform3fv(pr.u.u_cam, eye);
     if(pr.u.u_r0) gl.uniform1f(pr.u.u_r0, r0); if(pr.u.u_tan) gl.uniform1f(pr.u.u_tan, tanH); };
   common(P.beam);   /* wall spots are intentionally not drawn: only the beams in the mist */
-  gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain);
+  gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain); gl.uniform1f(P.beam.u.u_open, S.shape === 'bowl' ? 1 : 0);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
   common(P.glow); gl.uniform3fv(P.glow.u.u_right, V.right); gl.uniform3fv(P.glow.u.u_up, V.up);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);

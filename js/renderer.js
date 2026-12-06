@@ -30,7 +30,17 @@ function buildRoom(){
   const x = HX, y = HY, z = DEPTH, v = [], l = [];
   const quad = (a,b,c,d,n) => { for(const p of [a,b,c,a,c,d]) v.push(p[0],p[1],p[2], n[0],n[1],n[2]); };
   const edge = (a, b) => l.push(a[0],a[1],a[2], b[0],b[1],b[2]);
-  if(S.shape === 'box'){
+  if(S.shape === 'bowl'){
+    /* half sphere, normals inward, in simulation space (axis z); rim outline at z = BOWL_R */
+    const R = BOWL_R, nu = 48, nv = 12;
+    const P = (u, w) => { const th = TAU*u/nu, al = Math.PI/2*w/nv; return [R*Math.sin(al)*Math.cos(th), R*Math.sin(al)*Math.sin(th), R - R*Math.cos(al)]; };
+    const N = p => [-p[0]/R, -p[1]/R, (R - p[2])/R];
+    for(let w = 0; w < nv; w++) for(let u = 0; u < nu; u++){
+      const a = P(u, w), b = P(u+1, w), c = P(u+1, w+1), d = P(u, w+1);
+      for(const p of [a,b,c,a,c,d]){ const n = N(p); v.push(p[0],p[1],p[2], n[0],n[1],n[2]); }
+    }
+    for(let u = 0; u < nu; u++) edge(P(u, nv), P(u+1, nv));
+  } else if(S.shape === 'box'){
     quad([-x,-y,0],[-x,-y,z],[-x,y,z],[-x,y,0],[1,0,0]);
     quad([x,-y,0],[x,-y,z],[x,y,z],[x,y,0],[-1,0,0]);
     quad([-x,-y,0],[x,-y,0],[x,-y,z],[-x,-y,z],[0,1,0]);
@@ -41,19 +51,13 @@ function buildRoom(){
       edge([a[0],a[1],0], [b[0],b[1],0]); edge([a[0],a[1],z], [b[0],b[1],z]); edge([a[0],a[1],0], [a[0],a[1],z]); }
   } else {
     /* curved wall in thin strips (normals point inward), back wall as a fan, outline at both ends */
-    const {R, cy} = SHAPES[S.shape], full = S.shape === 'cyl', seg = full ? 64 : 40;
-    const t0 = 0, t1 = full ? TAU : Math.PI;
-    const pt = i => { const t = t0 + (t1 - t0) * i / seg; return [R*Math.cos(t), cy + R*Math.sin(t), Math.cos(t), Math.sin(t)]; };
+    const R = CYL_R, cy = 0, seg = 64, t0 = 0, t1 = TAU;
+    const pt = i => { const t = t0 + (t1 - t0) * i / seg; return [R*Math.cos(t), cy + R*Math.sin(t)]; };
     for(let i = 0; i < seg; i++){
       const a = pt(i), b = pt(i + 1), m = (t0 + (t1 - t0) * (i + 0.5) / seg), n = [-Math.cos(m), -Math.sin(m), 0];
       quad([a[0],a[1],0], [a[0],a[1],z], [b[0],b[1],z], [b[0],b[1],0], n);
       quad([0,cy,z], [a[0],a[1],z], [b[0],b[1],z], [0,cy,z], [0,0,-1]);
       edge([a[0],a[1],0], [b[0],b[1],0]); edge([a[0],a[1],z], [b[0],b[1],z]);
-    }
-    if(!full){
-      quad([-R,-y,0], [R,-y,0], [R,-y,z], [-R,-y,z], [0,1,0]);
-      for(const e of [-R, R]) edge([e,-y,0], [e,-y,z]);
-      edge([-R,-y,0], [R,-y,0]); edge([-R,-y,z], [R,-y,z]);
     }
   }
   wallCount = v.length / 6; lineCount = l.length / 3;
