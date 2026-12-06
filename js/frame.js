@@ -50,10 +50,10 @@ function frame(now){
   gl.useProgram(P.wall.p); gl.bindVertexArray(wallVAO);
   gl.uniformMatrix4fv(P.wall.u.u_vp, false, vp); gl.uniform3fv(P.wall.u.u_cam, eye);
   gl.uniform3f(P.wall.u.u_amb, amb[0], amb[1], amb[2]); gl.uniform1f(P.wall.u.u_sigma, sigma); gl.uniform1f(P.wall.u.u_dens, dens);
-  gl.drawArrays(gl.TRIANGLES, 0, 30);
+  gl.drawArrays(gl.TRIANGLES, 0, wallCount);
   gl.useProgram(P.line.p); gl.bindVertexArray(lineVAO);
   gl.uniformMatrix4fv(P.line.u.u_vp, false, vp);
-  gl.drawArrays(gl.LINES, 0, 24);
+  gl.drawArrays(gl.LINES, 0, lineCount);
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
   gl.bindVertexArray(instVAO);

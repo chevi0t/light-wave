@@ -5,7 +5,7 @@ const HX = 2, HY = 2, NC = 13, INSET = 0.03, MAX_DEPTH = 20;
 const nzFor = d => Math.floor((d - 0.4) / 0.3 + 1e-6) + 1;   /* 30 cm pitch along the depth */
 let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
-const S = {modes:['helix'], mix:'sum', follow:'calm', sens:1, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:3, color:'single', hue:0.58, sat:0.2, depth:10, playing:true};
+const S = {modes:['helix'], mix:'sum', follow:'calm', sens:1, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:3, color:'single', hue:0.58, sat:0.2, depth:10, shape:'box', playing:true};
 const DESC = {
   helix:'各断面のスポットが1点に集光し、焦点が奥へ向かってらせんを描きます。',
   vortex:'全ビームが中心軸のまわりの円に接するように傾き、渦の目が奥行き方向に脈動します。',
@@ -26,6 +26,14 @@ function rowsFor(n){
   return out;
 }
 const FACES = {lr:[0,1], lrc:[0,1,3], all:[0,1,2,3]};
+/* Room cross-sections. box: 4 x 4 m square. cyl: round tube 4 m across, lights all the way round.
+   semi: half tube (a vault) with a flat floor, 8 m wide and 4 m high, lights along the arc.
+   cy is the height of the circle's centre, R its radius; the room axis stays at x = y = 0. */
+const SHAPES = {box:{R:0, cy:0}, cyl:{R:HX, cy:0}, semi:{R:2*HY, cy:-HY}};
+const ARC_MAX = 41;                  /* both curved walls are about 12.6 m round: 41 columns at 30 cm */
+/* columns on a curved wall: four per step of the slider, like the four flat walls, up to the 30 cm pitch */
+const arcCols = () => Math.min(4 * S.rows, ARC_MAX);
+let colCount = 12;                   /* columns in use, for the brightness balance */
 let fixtures = [];
 const MAXI = 4 * NC * nzFor(MAX_DEPTH);
 const STRIDE = 13;
@@ -35,23 +43,41 @@ let instCount = 0;
 function buildFixtures(){
   fixtures = [];
   NZ = nzFor(DEPTH);
-  const faces = FACES[S.faces], rows = rowsFor(S.rows);
-  let per = 0;
-  for(const f of faces){
-    for(const j of rows){
-      const c = -1.8 + 0.3 * j;
-      for(let i = 0; i < NZ; i++){
-        const z = 0.2 + 0.3 * i;
-        let p, n, s;
-        if(f === 0){ p = [-HX + INSET, c, z]; n = [1,0,0];  s = [0,1,0]; }
-        else if(f === 1){ p = [HX - INSET, c, z]; n = [-1,0,0]; s = [0,1,0]; }
-        else if(f === 2){ p = [c, -HY + INSET, z]; n = [0,1,0];  s = [1,0,0]; }
-        else { p = [c, HY - INSET, z]; n = [0,-1,0]; s = [1,0,0]; }
-        fixtures.push({p, n, s, z, c, iz:i, face:f, per, rnd:Math.abs(Math.sin(fixtures.length*12.9898 + 4.1)*43758.5453) % 1, phi:Math.atan2(p[1], p[0]), rxy:Math.hypot(p[0], p[1])});
-      }
-      per++;
+  const add = (p, n, s, face, c, per) => {
+    for(let i = 0; i < NZ; i++){
+      const z = 0.2 + 0.3 * i, q = [p[0], p[1], z];
+      fixtures.push({p:q, n, s, z, c, iz:i, face, per, rnd:Math.abs(Math.sin(fixtures.length*12.9898 + 4.1)*43758.5453) % 1, phi:Math.atan2(q[1], q[0]), rxy:Math.hypot(q[0], q[1])});
     }
+  };
+  if(S.shape === 'box'){
+    const faces = FACES[S.faces], rows = rowsFor(S.rows);
+    let per = 0;
+    for(const f of faces){
+      for(const j of rows){
+        const c = -1.8 + 0.3 * j;
+        if(f === 0) add([-HX + INSET, c], [1,0,0], [0,1,0], f, c, per);
+        else if(f === 1) add([HX - INSET, c], [-1,0,0], [0,1,0], f, c, per);
+        else if(f === 2) add([c, -HY + INSET], [0,1,0], [1,0,0], f, c, per);
+        else add([c, HY - INSET], [0,-1,0], [1,0,0], f, c, per);
+        per++;
+      }
+    }
+    colCount = per;
+  } else {
+    const {R, cy} = SHAPES[S.shape], N = arcCols(), full = S.shape === 'cyl';
+    for(let j = 0; j < N; j++){
+      /* cyl: start on the left wall and go round evenly; semi: spread over the arc, clear of the floor */
+      const th = full ? Math.PI + j * TAU / N : Math.PI - (j + 0.5) * Math.PI / N;
+      const ct = Math.cos(th), st = Math.sin(th), r = R - INSET;
+      const n = [-ct, -st, 0], s = [-st, ct, 0];
+      /* "face": the flat wall this column is closest to, so patterns that treat walls differently still work */
+      const face = Math.abs(ct) >= Math.abs(st) ? (ct < 0 ? 0 : 1) : (st < 0 ? 2 : 3);
+      const p = [r * ct, cy + r * st];
+      add(p, n, s, face, face < 2 ? p[1] : p[0], j);
+    }
+    colCount = N;
   }
-  $('#count').textContent = 'スポット ' + fixtures.length + ' 灯（奥行き方向 ' + NZ + ' 灯）';
-  $('#dims').textContent = 'W 4.0 × H 4.0 × D ' + DEPTH.toFixed(1) + ' m ／ スポット 30 cm ピッチ';
+  const dims = S.shape === 'cyl' ? '円筒 直径 4.0 × D ' : S.shape === 'semi' ? '半円筒 W 8.0 × H 4.0 × D ' : 'W 4.0 × H 4.0 × D ';
+  $('#count').textContent = 'スポット ' + fixtures.length + ' 灯（' + (S.shape === 'box' ? '' : '円周 ' + colCount + ' 列 × ') + '奥行き方向 ' + NZ + ' 灯）';
+  $('#dims').textContent = dims + DEPTH.toFixed(1) + ' m ／ スポット 30 cm ピッチ';
 }

@@ -21,11 +21,22 @@ function pickColor(a, f){
 const amb = [0,0,0];
 function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
-  const tx = dx > 1e-6 ? (HX-px)/dx : dx < -1e-6 ? (-HX-px)/dx : 1e9;
-  const ty = dy > 1e-6 ? (HY-py)/dy : dy < -1e-6 ? (-HY-py)/dy : 1e9;
+  let L, nx, ny, nz = 0;
+  if(S.shape === 'box'){
+    const tx = dx > 1e-6 ? (HX-px)/dx : dx < -1e-6 ? (-HX-px)/dx : 1e9;
+    const ty = dy > 1e-6 ? (HY-py)/dy : dy < -1e-6 ? (-HY-py)/dy : 1e9;
+    L = tx; nx = dx > 0 ? -1 : 1; ny = 0;
+    if(ty < L){ L = ty; nx = 0; ny = dy > 0 ? -1 : 1; }
+  } else {
+    /* curved wall: where the ray leaves the circle (the lamp sits just inside it) */
+    const {R, cy} = SHAPES[S.shape], qx = px, qy = py - cy;
+    const a = dx*dx + dy*dy, bh = qx*dx + qy*dy, c = qx*qx + qy*qy - R*R;
+    L = a > 1e-9 ? (-bh + Math.sqrt(Math.max(bh*bh - a*c, 0))) / a : 1e9;
+    const hx = qx + dx*L, hy = qy + dy*L, hl = Math.hypot(hx, hy) || 1;
+    nx = -hx/hl; ny = -hy/hl;
+    if(S.shape === 'semi' && dy < -1e-6){ const tf = (-HY - py)/dy; if(tf < L){ L = tf; nx = 0; ny = 1; } }   /* the flat floor */
+  }
   const tz = dz > 1e-6 ? (DEPTH-pz)/dz : dz < -1e-6 ? (0-pz)/dz : 1e9;
-  let L = tx, nx = dx > 0 ? -1 : 1, ny = 0, nz = 0;
-  if(ty < L){ L = ty; nx = 0; ny = dy > 0 ? -1 : 1; nz = 0; }
   if(tz < L){ L = tz; nx = 0; ny = 0; nz = dz > 0 ? -1 : 0; } /* entrance side is open: no wall spot */
   const o = k * STRIDE;
   inst[o]=px; inst[o+1]=py; inst[o+2]=pz; inst[o+3]=dx; inst[o+4]=dy; inst[o+5]=dz; inst[o+6]=Math.max(L,0);
@@ -117,7 +128,8 @@ let autoT = 0;                       /* clock for the slow beam-angle drift, in 
 function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
   const split = S.mix === 'split' && nm > 1;
-  const power = Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3) * fx.gain;
+  const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
+    : Math.pow(12 / colCount, 0.8) * (S.shape === 'semi' ? 0.7 : 1)) * fx.gain;   /* longer throws in the half cylinder */
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
