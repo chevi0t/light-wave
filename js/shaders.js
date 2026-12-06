@@ -8,12 +8,14 @@ layout(location=2) in vec3 i_d;
 layout(location=3) in float i_len;
 layout(location=4) in vec3 i_col;
 layout(location=5) in vec3 i_n;
-uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan;`;
+uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_open;`;
 const BEAM_VS = `#version 300 es
 precision highp float;${INST_IN}
-out vec3 v_w; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
+out vec3 v_w; out float v_end; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
 void main(){
   float tl = (a_q.x*0.5+0.5) * i_len;
+  /* beams that hit no wall (into the open) fade out over their last stretch instead of ending square */
+  v_end = u_open > 0.5 && dot(i_n, i_n) < 0.5 ? a_q.x*0.5+0.5 : 0.;
   float r = u_r0 + u_tan*tl;
   vec3 side = cross(i_d, u_cam - i_p);
   float sl = length(side);
@@ -24,7 +26,7 @@ void main(){
 }`;
 const BEAM_FS = `#version 300 es
 precision highp float;
-in vec3 v_w; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
+in vec3 v_w; in float v_end; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
 uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_sigma; uniform float u_dens; uniform float u_time; uniform float u_gain;
 out vec4 o;
 float hash(vec3 p){ p = fract(p*0.3183099 + vec3(0.1,0.2,0.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -49,7 +51,8 @@ void main(){
   float ext = exp(-u_sigma*(tl + 0.5*dc));
   vec3 d1 = vec3(0.03, -0.05, 0.08)*u_time;
   float mist = 0.6 + 0.55*vn(v_w*1.1 + d1) + 0.3*vn(v_w*3.1 - d1*1.7);
-  o = vec4(v_col * (prof*thick*phase*fall*ext*mist*u_dens*u_gain), 1.);
+  float tail = 1. - smoothstep(0.55, 1., v_end);
+  o = vec4(v_col * (prof*thick*phase*fall*ext*mist*u_dens*u_gain*tail), 1.);
 }`;
 const SPOT_VS = `#version 300 es
 precision highp float;${INST_IN}

@@ -14,12 +14,21 @@ function mul(a, b){ const o = new Float32Array(16);
   for(let c = 0; c < 4; c++) for(let r = 0; r < 4; r++) o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
   return o; }
 function viewOf(name){
+  if(S.shape === 'bowl'){             /* targets in screen space (y up); the bowl's rim is 3 m above its bottom */
+    if(name === 'entrance') return {yaw:0, pitch:0.32, dist:12.5, t:[0,3.2,0], wide:1.2};
+    if(name === 'inside') return {yaw:0, pitch:1.35, dist:10, t:[0,2.5,0], wide:1.1};
+    if(name === 'side') return {yaw:-Math.PI/2, pitch:0.02, dist:13, t:[0,3.8,0], wide:1.2};
+    return {yaw:-0.72, pitch:0.62, dist:13, t:[0,3,0], wide:1.25};
+  }
   const d = DEPTH, w = S.shape === 'semi' ? 1 : 0;   /* the half cylinder is twice as wide: step back */
   if(name === 'entrance') return {yaw:0, pitch:0, dist:d*0.54 + 3.2 + 4*w, t:[0,0,d*0.54], wide:1.12};
   if(name === 'inside') return {yaw:0, pitch:-0.02, dist:d*0.56 - 0.6, t:[0,-0.3,d*0.56], wide:1};
   if(name === 'side') return {yaw:-Math.PI/2, pitch:0.05, dist:6.5 + d*0.5 + 3*w, t:[0,0,d/2], wide:1.15};
   return {yaw:-0.72, pitch:0.36, dist:5.4 + d*0.76 + 3*w, t:[0,-0.2,d/2], wide:1.25};
 }
+/* bowl: simulation (x, y, z) is drawn at (x, z, -y), so the bowl's axis z stands up on screen */
+const BOWL_M = new Float32Array([1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1]);
+const toSim = w => [w[0], -w[2], w[1]];
 let curView = null;
 const cam = {yaw:0, pitch:0, dist:10, t:[0,0,5]};
 let goal = null;

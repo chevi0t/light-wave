@@ -27,10 +27,15 @@ function applyShape(){
   const box = S.shape === 'box';
   $('#facesbox').classList.toggle('off', !box);
   $('#facesbox [data-key]').setAttribute('aria-disabled', String(!box));
-  $('#rows-l').textContent = box ? '1面あたりの列数（13列で全面30cmピッチ）' : '円周の列数（' + (S.shape === 'cyl' ? '全周' : '半周') + '、11以上で30cmピッチ）';
+  $('#rows-l').textContent = box ? '1面あたりの列数（13列で全面30cmピッチ）'
+    : S.shape === 'bowl' ? '縁の列数（11以上で30cmピッチ、下の段ほど少なく）'
+    : '円周の列数（' + (S.shape === 'cyl' ? '全周' : '半周') + '、11以上で30cmピッチ）';
   $('#rows-o').textContent = FMT.rows(S.rows);
+  $('#depthbox').classList.toggle('off', S.shape === 'bowl');   /* the bowl has a fixed size */
+  $('#depth').disabled = S.shape === 'bowl';
+  DEPTH = S.shape === 'bowl' ? BOWL_DEPTH : S.depth;
   buildRoom(); buildFixtures();
-  if(curView) setView(curView, false);
+  setView(curView || 'entrance', false);
 }
 function applyDepth(){
   const old = DEPTH; DEPTH = S.depth;

@@ -29,13 +29,17 @@ const FACES = {lr:[0,1], lrc:[0,1,3], all:[0,1,2,3]};
 /* Room cross-sections. box: 4 x 4 m square. cyl: round tube 4 m across, lights all the way round.
    semi: half tube (a vault) with a flat floor, 8 m wide and 4 m high, lights along the arc.
    cy is the height of the circle's centre, R its radius; the room axis stays at x = y = 0. */
-const SHAPES = {box:{R:0, cy:0}, cyl:{R:HX, cy:0}, semi:{R:2*HY, cy:-HY}};
+const SHAPES = {box:{R:0, cy:0}, cyl:{R:HX, cy:0}, semi:{R:2*HY, cy:-HY}, bowl:{R:3, cy:0}};
+/* bowl: a half sphere 6 m across, opening upward. It is simulated like the tunnel with its axis on z
+   (bottom at z = 0, rim at z = BOWL_R), so every pattern keeps working ring by ring; frame.js stands z up.
+   Lamps sit in rings on the inside and every beam is tilted up by BOWL_LIFT (about 40 degrees). */
+const BOWL_R = 3, BOWL_DEPTH = 6, BOWL_LIFT = 0.85, BOWL_SKY = 9;
 const ARC_MAX = 41;                  /* both curved walls are about 12.6 m round: 41 columns at 30 cm */
 /* columns on a curved wall: four per step of the slider, like the four flat walls, up to the 30 cm pitch */
 const arcCols = () => Math.min(4 * S.rows, ARC_MAX);
 let colCount = 12;                   /* columns in use, for the brightness balance */
 let fixtures = [];
-const MAXI = 4 * NC * nzFor(MAX_DEPTH);
+const MAXI = 4 * NC * nzFor(MAX_DEPTH);   /* the bowl needs far fewer */
 const STRIDE = 13;
 const inst = new Float32Array(MAXI * STRIDE);
 let instCount = 0;
@@ -63,6 +67,20 @@ function buildFixtures(){
       }
     }
     colCount = per;
+  } else if(S.shape === 'bowl'){
+    /* rings every 30 cm along the inside, from near the bottom to the rim; fewer lamps on the small rings */
+    const R = BOWL_R - INSET, rim = arcCols();
+    let ring = 0;
+    for(let al = 0.45 / BOWL_R; al <= Math.PI/2 - 0.02; al += 0.3 / BOWL_R, ring++){
+      const r = R * Math.sin(al), z = BOWL_R - R * Math.cos(al), N = Math.max(3, Math.round(rim * Math.sin(al)));
+      for(let j = 0; j < N; j++){
+        const th = Math.PI + (j + 0.5 * (ring % 2)) * TAU / N, ct = Math.cos(th), st = Math.sin(th);
+        const p = [r * ct, r * st, z], face = Math.abs(ct) >= Math.abs(st) ? (ct < 0 ? 0 : 1) : (st < 0 ? 2 : 3);
+        fixtures.push({p, n:[-ct, -st, 0], s:[-st, ct, 0], z, c:face < 2 ? p[1] : p[0], iz:ring, face, per:j,
+          rnd:Math.abs(Math.sin(fixtures.length*12.9898 + 4.1)*43758.5453) % 1, phi:th, rxy:r});
+      }
+    }
+    NZ = ring; colCount = rim;
   } else {
     const {R, cy} = SHAPES[S.shape], N = arcCols(), full = S.shape === 'cyl';
     for(let j = 0; j < N; j++){
@@ -76,6 +94,11 @@ function buildFixtures(){
       add(p, n, s, face, face < 2 ? p[1] : p[0], j);
     }
     colCount = N;
+  }
+  if(S.shape === 'bowl'){
+    $('#count').textContent = 'スポット ' + fixtures.length + ' 灯（縁 ' + colCount + ' 列 × ' + NZ + ' 段）';
+    $('#dims').textContent = 'ボウル 直径 6.0 × 深さ 3.0 m（上向き） ／ スポット 30 cm ピッチ';
+    return;
   }
   const dims = S.shape === 'cyl' ? '円筒 直径 4.0 × D ' : S.shape === 'semi' ? '半円筒 W 8.0 × H 4.0 × D ' : 'W 4.0 × H 4.0 × D ';
   $('#count').textContent = 'スポット ' + fixtures.length + ' 灯（' + (S.shape === 'box' ? '' : '円周 ' + colCount + ' 列 × ') + '奥行き方向 ' + NZ + ' 灯）';

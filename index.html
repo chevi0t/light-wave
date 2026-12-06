@@ -86,7 +86,8 @@
     <div class="seg"><span>部屋の形</span><div role="group" aria-label="部屋の形" data-key="shape">
       <button type="button" data-val="box" aria-pressed="true">四角</button>
       <button type="button" data-val="cyl" aria-pressed="false">円筒</button>
-      <button type="button" data-val="semi" aria-pressed="false">半円</button></div></div>
+      <button type="button" data-val="semi" aria-pressed="false">半円</button>
+      <button type="button" data-val="bowl" aria-pressed="false">ボウル</button></div></div>
     <div class="seg" id="facesbox"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
       <button type="button" data-val="lr" aria-pressed="false">左右の壁</button>
       <button type="button" data-val="lrc" aria-pressed="false">＋天井</button>
@@ -99,7 +100,7 @@
     <div class="color wide" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
       <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
       <button type="button" class="src" id="color-white">白に戻す</button></div>
-    <div class="ctl wide"><label for="depth">部屋の奥行き <output id="depth-o"></output></label><input type="range" id="depth" min="3" max="20" step="0.5" value="10"></div>
+    <div class="ctl wide" id="depthbox"><label for="depth">部屋の奥行き <output id="depth-o"></output></label><input type="range" id="depth" min="3" max="20" step="0.5" value="10"></div>
   </div>
 </section>
 </div>
