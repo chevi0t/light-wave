@@ -22,14 +22,14 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
   });
 });
-/* box / cylinder / half cylinder: the walls, the lamps and the wording of the column slider change together */
+/* box / cylinder / bowl: the walls, the lamps and the wording of the column slider change together */
 function applyShape(){
   const box = S.shape === 'box';
   $('#facesbox').classList.toggle('off', !box);
   $('#facesbox [data-key]').setAttribute('aria-disabled', String(!box));
   $('#rows-l').textContent = box ? '1面あたりの列数（13列で全面30cmピッチ）'
-    : S.shape === 'bowl' ? '縁の列数（11以上で30cmピッチ、下の段ほど少なく）'
-    : '円周の列数（' + (S.shape === 'cyl' ? '全周' : '半周') + '、11以上で30cmピッチ）';
+    : S.shape === 'bowl' ? '縁の列数（13で約30cmピッチ、下の段ほど少なく）'
+    : '円周の列数（11以上で30cmピッチ）';
   $('#rows-o').textContent = FMT.rows(S.rows);
   $('#depthbox').classList.toggle('off', S.shape === 'bowl');   /* the bowl has a fixed size */
   $('#depth').disabled = S.shape === 'bowl';

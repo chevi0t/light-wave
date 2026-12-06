@@ -51,19 +51,13 @@ function buildRoom(){
       edge([a[0],a[1],0], [b[0],b[1],0]); edge([a[0],a[1],z], [b[0],b[1],z]); edge([a[0],a[1],0], [a[0],a[1],z]); }
   } else {
     /* curved wall in thin strips (normals point inward), back wall as a fan, outline at both ends */
-    const {R, cy} = SHAPES[S.shape], full = S.shape === 'cyl', seg = full ? 64 : 40;
-    const t0 = 0, t1 = full ? TAU : Math.PI;
-    const pt = i => { const t = t0 + (t1 - t0) * i / seg; return [R*Math.cos(t), cy + R*Math.sin(t), Math.cos(t), Math.sin(t)]; };
+    const R = CYL_R, cy = 0, seg = 64, t0 = 0, t1 = TAU;
+    const pt = i => { const t = t0 + (t1 - t0) * i / seg; return [R*Math.cos(t), cy + R*Math.sin(t)]; };
     for(let i = 0; i < seg; i++){
       const a = pt(i), b = pt(i + 1), m = (t0 + (t1 - t0) * (i + 0.5) / seg), n = [-Math.cos(m), -Math.sin(m), 0];
       quad([a[0],a[1],0], [a[0],a[1],z], [b[0],b[1],z], [b[0],b[1],0], n);
       quad([0,cy,z], [a[0],a[1],z], [b[0],b[1],z], [0,cy,z], [0,0,-1]);
       edge([a[0],a[1],0], [b[0],b[1],0]); edge([a[0],a[1],z], [b[0],b[1],z]);
-    }
-    if(!full){
-      quad([-R,-y,0], [R,-y,0], [R,-y,z], [-R,-y,z], [0,1,0]);
-      for(const e of [-R, R]) edge([e,-y,0], [e,-y,z]);
-      edge([-R,-y,0], [R,-y,0]); edge([-R,-y,z], [R,-y,z]);
     }
   }
   wallCount = v.length / 6; lineCount = l.length / 3;

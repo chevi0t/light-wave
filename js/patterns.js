@@ -43,12 +43,11 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
     if(ty < L){ L = ty; nx = 0; ny = dy > 0 ? -1 : 1; }
   } else {
     /* curved wall: where the ray leaves the circle (the lamp sits just inside it) */
-    const {R, cy} = SHAPES[S.shape], qx = px, qy = py - cy;
+    const R = CYL_R, qx = px, qy = py;
     const a = dx*dx + dy*dy, bh = qx*dx + qy*dy, c = qx*qx + qy*qy - R*R;
     L = a > 1e-9 ? (-bh + Math.sqrt(Math.max(bh*bh - a*c, 0))) / a : 1e9;
     const hx = qx + dx*L, hy = qy + dy*L, hl = Math.hypot(hx, hy) || 1;
     nx = -hx/hl; ny = -hy/hl;
-    if(S.shape === 'semi' && dy < -1e-6){ const tf = (-HY - py)/dy; if(tf < L){ L = tf; nx = 0; ny = 1; } }   /* the flat floor */
   }
   const tz = dz > 1e-6 ? (DEPTH-pz)/dz : dz < -1e-6 ? (0-pz)/dz : 1e9;
   if(tz < L){ L = tz; nx = 0; ny = 0; nz = dz > 0 ? -1 : 0; } /* entrance side is open: no wall spot */
@@ -146,7 +145,7 @@ function computeBeams(ph){
   const split = S.mix === 'split' && nm > 1;
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
     : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
-    : Math.pow(12 / colCount, 0.8) * (S.shape === 'semi' ? 0.7 : 1)) * fx.gain;   /* longer throws in the half cylinder */
+    : Math.pow(12 / colCount, 0.8)) * fx.gain;
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
