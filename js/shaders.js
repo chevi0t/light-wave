@@ -13,9 +13,15 @@ const BEAM_VS = `#version 300 es
 precision highp float;${INST_IN}
 out vec3 v_w; out float v_end; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
 void main(){
-  float tl = (a_q.x*0.5+0.5) * i_len;
+  /* the cone meets a wall in a slanted ellipse, not at a square end: run the quad on past the
+     axis' hit point so the fragment shader can trim each pixel against the room itself */
+  float rEnd = u_r0 + u_tan*i_len;
+  bool wall = dot(i_n, i_n) > 0.5, gate = !wall && u_open < 0.5;   /* gate: leaves through the open entrance */
+  float cosi = abs(dot(i_d, gate ? vec3(0,0,1) : i_n));
+  float over = wall || gate ? rEnd*(1. + min(sqrt(max(1. - cosi*cosi, 0.))/max(cosi, 0.03), 12.)) + (gate ? 0.6/max(cosi, 0.2) : 0.) : 0.;
+  float tl = (a_q.x*0.5+0.5) * (i_len + over);
   /* beams that hit no wall (into the open) fade out over their last stretch instead of ending square */
-  v_end = u_open > 0.5 && dot(i_n, i_n) < 0.5 ? a_q.x*0.5+0.5 : 0.;
+  v_end = u_open > 0.5 && dot(i_n, i_n) < 0.5 ? tl/max(i_len, 1e-3) : 0.;
   float r = u_r0 + u_tan*tl;
   vec3 side = cross(i_d, u_cam - i_p);
   float sl = length(side);
@@ -28,7 +34,28 @@ const BEAM_FS = `#version 300 es
 precision highp float;
 in vec3 v_w; in float v_end; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
 uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_sigma; uniform float u_dens; uniform float u_time; uniform float u_gain;
+uniform int u_shape; uniform vec3 u_room; uniform float u_rad;
 out vec4 o;
+/* Share of the lit chord (centre w, half length c along the view ray e) that lies inside the room
+   across one surface, h = signed distance into the room, n = its inward normal. */
+float keep(float h, vec3 n, vec3 e, float c, float soft){ return clamp(0.5 + h/(2.*c*abs(dot(e, n)) + soft), 0., 1.); }
+float inRoom(vec3 w, vec3 e, float c, float soft){
+  float k;
+  if(u_shape == 2){                                  /* bowl: half sphere, open above the rim */
+    vec3 q = w - vec3(0., 0., u_rad);
+    float l = max(length(q), 1e-4);
+    return q.z > 0. ? 1. : keep(u_rad - l, -q/l, e, c, soft);
+  }
+  if(u_shape == 1){                                  /* round tube */
+    float l = max(length(w.xy), 1e-4);
+    k = keep(u_rad - l, vec3(-w.xy/l, 0.), e, c, soft);
+  } else {
+    k = keep(u_room.x - w.x, vec3(-1,0,0), e, c, soft) * keep(u_room.x + w.x, vec3(1,0,0), e, c, soft)
+      * keep(u_room.y - w.y, vec3(0,-1,0), e, c, soft) * keep(u_room.y + w.y, vec3(0,1,0), e, c, soft);
+  }
+  k *= keep(u_room.z - w.z, vec3(0,0,-1), e, c, soft);
+  return k * keep(w.z, vec3(0,0,1), e, c, 0.6);      /* the open entrance lets light out with a soft edge */
+}
 float hash(vec3 p){ p = fract(p*0.3183099 + vec3(0.1,0.2,0.3)); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x), mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x), f.y),
@@ -52,7 +79,9 @@ void main(){
   vec3 d1 = vec3(0.03, -0.05, 0.08)*u_time;
   float mist = 0.6 + 0.55*vn(v_w*1.1 + d1) + 0.3*vn(v_w*3.1 - d1*1.7);
   float tail = 1. - smoothstep(0.55, 1., v_end);
-  o = vec4(v_col * (prof*thick*phase*fall*ext*mist*u_dens*u_gain*tail), 1.);
+  float room = inRoom(v_w, toCam/dc, r*sqrt(1. - s*s)*thick, 0.02 + 0.2*r);
+  if(room <= 0.) discard;
+  o = vec4(v_col * (prof*thick*phase*fall*ext*mist*u_dens*u_gain*tail*room), 1.);
 }`;
 const SPOT_VS = `#version 300 es
 precision highp float;${INST_IN}
