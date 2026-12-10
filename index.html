@@ -32,7 +32,11 @@
 </section>
 
 <section class="dock" aria-label="照明コントロール">
-  <div class="modes" role="group" aria-label="動作パターン（複数選択可）">
+  <div class="seg mixseg"><span>複数パターンの合成方法</span><div role="group" aria-label="複数パターンの合成方法" data-key="mix">
+    <button type="button" data-val="single" aria-pressed="true">単体</button>
+    <button type="button" data-val="sum" aria-pressed="false">重ね合わせ</button>
+    <button type="button" data-val="split" aria-pressed="false">灯具を分担</button></div></div>
+  <div class="modes" role="group" aria-label="動作パターン">
     <label class="chip"><input type="checkbox" id="m-helix" data-mode="helix" checked>らせん</label>
     <label class="chip"><input type="checkbox" id="m-vortex" data-mode="vortex">渦</label>
     <label class="chip"><input type="checkbox" id="m-twist" data-mode="twist">ねじれ面</label>
@@ -59,6 +63,10 @@
   </div>
   <p class="astatus" id="astatus" role="status" hidden></p>
   <div class="settings" id="settings">
+    <div class="seg"><span>自動遷移</span><div role="group" aria-label="自動遷移" data-key="auto">
+      <button type="button" data-val="off" aria-pressed="true">オフ</button>
+      <button type="button" data-val="on" aria-pressed="false">指定秒ごとに切り替え</button></div></div>
+    <div class="ctl wide off" id="autobox"><label for="autoInt">切り替えの間隔（10秒かけて移行） <output id="autoInt-o"></output></label><input type="range" id="autoInt" min="15" max="180" step="5" value="30" disabled></div>
     <div class="ctl"><label for="speed">速度 <output id="speed-o"></output></label><input type="range" id="speed" min="-2" max="2" step="0.05" value="1"></div>
     <div class="ctl"><label for="lambda">波長 <output id="lambda-o"></output></label><input type="range" id="lambda" min="2" max="20" step="0.5" value="2.5"></div>
     <div class="ctl"><label for="amp">振幅・半径 <output id="amp-o"></output></label><input type="range" id="amp" min="0" max="1.8" step="0.05" value="1.3"></div>
@@ -71,9 +79,6 @@
       <button type="button" data-react="speed" aria-pressed="true">拍→速度</button>
       <button type="button" data-react="angle" aria-pressed="false">中音→角度</button></div></div>
     <div class="ctl"><label for="vol">サンプル音量 <output id="vol-o"></output></label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></div>
-    <div class="seg"><span>複数パターンの合成方法</span><div role="group" aria-label="複数パターンの合成方法" data-key="mix">
-      <button type="button" data-val="sum" aria-pressed="true">重ね合わせ</button>
-      <button type="button" data-val="split" aria-pressed="false">灯具を分担</button></div></div>
     <div class="seg"><span>ビーム角</span><div role="group" aria-label="ビーム角の変移" data-key="angleAuto">
       <button type="button" data-val="off" aria-pressed="true">固定</button>
       <button type="button" data-val="on" aria-pressed="false">ゆるやかに変移</button></div></div>
@@ -94,6 +99,9 @@
     <div class="color wide off" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
       <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
       <button type="button" class="src" id="color-white">白に戻す</button></div>
+    <div class="seg" id="driftbox"><span>単色の動き</span><div role="group" aria-label="単色の動き" data-key="colorDrift">
+      <button type="button" data-val="off" aria-pressed="true">固定</button>
+      <button type="button" data-val="on" aria-pressed="false">ゆっくり漂う</button></div></div>
     <div class="bowlbox wide" id="bowlbox" hidden>
       <div class="ctl"><label for="bowlDepth">ボウルの深さ <output id="bowlDepth-o"></output></label><input type="range" id="bowlDepth" min="0.6" max="4.5" step="0.1" value="3"></div>
       <div class="ctl"><label for="bowlShape">ボウルの形 <output id="bowlShape-o"></output></label><input type="range" id="bowlShape" min="1" max="6" step="0.1" value="2"></div></div>

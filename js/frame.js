@@ -13,6 +13,8 @@ function frame(now){
     if(sync) ph += AU.mom * F.pd * dt * Math.sign(S.speed || 1);   /* each beat eases the motion forward a little */
     AU.mom *= Math.exp(-F.pd * dt);
     autoT += dt;
+    if(S.auto === 'on') stepAuto(dt);
+    if(S.colorDrift === 'on') driftColor(dt);
   }
   tm += dt;
   if(goal){

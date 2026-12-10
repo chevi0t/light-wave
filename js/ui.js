@@ -4,12 +4,12 @@
 const FMT = {
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
   mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', bowlDepth:v => (+v).toFixed(1) + ' m',
-  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
+  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', autoInt:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');
   const sync = () => { S[key] = +el.value; out.textContent = FMT[key](el.value); };
-  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'bowlDepth' || key === 'bowlShape') applyBowl(key); if(key === 'rows') buildFixtures(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
+  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'bowlDepth' || key === 'bowlShape') applyBowl(key); if(key === 'rows') buildFixtures(); if(key === 'autoInt') syncModes(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
 }
 document.querySelectorAll('.seg [data-key]').forEach(group => {
   group.addEventListener('click', e => {
@@ -18,8 +18,10 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     if(group.dataset.key === 'faces') buildFixtures();
     if(group.dataset.key === 'shape') applyShape();
-    if(group.dataset.key === 'mix') syncModes();
+    if(group.dataset.key === 'mix') applyMix();
+    if(group.dataset.key === 'auto') applyAuto();
     if(group.dataset.key === 'color') $('#colorbox').classList.toggle('off', S.color !== 'single');
+    if(group.dataset.key === 'colorDrift' && S.colorDrift === 'on' && S.color !== 'single') selectColorMode('single');
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
   });
 });
@@ -52,14 +54,64 @@ function applyDepth(){
 const angleOut = $('#angle-o');
 const NAMES = {helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
+const ALL_MODES = modeBoxes.map(b => b.dataset.mode);
 function syncModes(changed){
   if(changed && !modeBoxes.some(b => b.checked)) changed.checked = true;   /* at least one pattern stays on */
+  if(S.mix === 'single'){
+    /* 単体: the chips act as radio buttons */
+    const keep = changed && changed.checked ? changed : modeBoxes.find(b => b.checked);
+    modeBoxes.forEach(b => { b.checked = b === keep; });
+  }
   S.modes = modeBoxes.filter(b => b.checked).map(b => b.dataset.mode);
   modeBoxes.forEach(b => b.parentElement.classList.toggle('on', b.checked));
-  $('#desc').textContent = S.modes.length === 1 ? DESC[S.modes[0]]
+  /* auto: a pattern picked by hand in 単体 is where the room heads next */
+  if(S.auto === 'on' && changed && changed.checked && S.mix === 'single') startAuto(changed.dataset.mode);
+  syncDesc();
+}
+function syncDesc(){
+  modeBoxes.forEach(b => b.parentElement.classList.toggle('now', S.auto === 'on' && b.dataset.mode === (AUTO.next || AUTO.cur)));
+  let t;
+  if(S.auto === 'on'){
+    t = AUTO.next ? '自動遷移：' + NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具を少しずつ入れ替えて移行中です。'
+      : '自動遷移（' + S.autoInt + ' 秒ごと、' + (autoPool().length === ALL_MODES.length ? '全パターン' : '選んだパターン') + 'を順に）：' + NAMES[AUTO.cur] + '。' + DESC[AUTO.cur];
+  } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
       : '各パターンの振り角を足し合わせ、明るさは掛け合わせています。');
+  $('#desc').textContent = t;
+}
+function applyMix(){
+  $('.modes').setAttribute('aria-label', S.mix === 'single' ? '動作パターン（1つ選択）' : '動作パターン（複数選択可）');
+  syncModes();
+}
+/* the patterns the automatic transitions go through: the ticked ones when there are two or more, else all */
+function autoPool(){ return S.mix !== 'single' && S.modes.length > 1 ? S.modes : ALL_MODES; }
+function applyAuto(){
+  const on = S.auto === 'on';
+  $('#autobox').classList.toggle('off', !on); $('#autoInt').disabled = !on;
+  AUTO.cur = S.modes[0]; AUTO.next = null; AUTO.t = 0; AUTO.w = 0;
+  syncDesc();
+}
+function startAuto(m){
+  if(AUTO.next){ if(AUTO.w >= 0.5) AUTO.cur = AUTO.next; }   /* a new target mid-way: settle on the side that has most lamps */
+  AUTO.next = m === AUTO.cur ? null : m; AUTO.t = 0; AUTO.w = 0;
+  syncDesc();
+}
+function stepAuto(dt){
+  AUTO.t += dt;
+  if(AUTO.next){
+    const u = Math.min(AUTO.t / AUTO_FADE, 1);
+    AUTO.w = u*u*(3 - 2*u);
+    if(u >= 1){
+      AUTO.cur = AUTO.next; AUTO.next = null; AUTO.w = 0;
+      if(S.mix === 'single'){ modeBoxes.forEach(b => { b.checked = b.dataset.mode === AUTO.cur; }); syncModes(); }
+      else syncDesc();
+    }
+  } else if(AUTO.t >= S.autoInt){
+    const pool = autoPool();
+    startAuto(pool[(pool.indexOf(AUTO.cur) + 1) % pool.length]);
+    AUTO.t = 0;
+  }
 }
 modeBoxes.forEach(b => b.addEventListener('change', () => syncModes(b)));
 document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view, false)));
@@ -107,7 +159,9 @@ function pickAt(e){
   const r = wheel.getBoundingClientRect(), dx = (e.clientX - r.left) / r.width * 2 - 1, dy = (e.clientY - r.top) / r.height * 2 - 1;
   S.sat = Math.min(Math.hypot(dx, dy), 1); S.hue = hueAt(dx, dy); syncColor();
 }
-wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId); pickAt(e); });
+let dragging = false;
+wheel.addEventListener('pointerdown', e => { wheel.setPointerCapture(e.pointerId); dragging = true; pickAt(e); });
+wheel.addEventListener('lostpointercapture', () => { dragging = false; });
 wheel.addEventListener('pointermove', e => { if(wheel.hasPointerCapture(e.pointerId)) pickAt(e); });
 wheel.addEventListener('keydown', e => {
   const step = {ArrowLeft:[-1/72,0], ArrowRight:[1/72,0], ArrowUp:[0,0.05], ArrowDown:[0,-0.05]}[e.key]; if(!step) return;
@@ -116,9 +170,21 @@ wheel.addEventListener('keydown', e => {
 function selectColorMode(v){ document.querySelector('[data-key="color"] [data-val="' + v + '"]').click(); }
 $('#color-white').addEventListener('click', () => { if(S.color !== 'single') selectColorMode('single'); S.sat = 0; syncColor(); });
 syncColor();
+/* 単色の動き「ゆっくり漂う」: the dot wanders round the wheel by itself, starting from wherever it was put.
+   It goes round about once every eight minutes, now faster, now slower, sometimes backing up a little,
+   while it drifts in and out between pale and deep colour. */
+let driftT = 0;
+function driftColor(dt){
+  if(S.color !== 'single' || dragging) return;
+  driftT += dt;
+  const turn = hueToTurn(S.hue) + dt * (0.35 + Math.sin(TAU*driftT/110) + 0.4*Math.sin(TAU*driftT/37)) / 170;
+  S.hue = turnToHue(((turn % 1) + 1) % 1);
+  S.sat = Math.min(Math.max(S.sat + dt * (0.02*Math.sin(TAU*driftT/63 + 1) + 0.012*(0.65 - S.sat)), 0.08), 1);
+  syncColor();
+}
 
 buildFixtures();
-syncModes();
+applyMix();
 setPlaying(!window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 resize();
 setView('entrance', true);

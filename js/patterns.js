@@ -145,9 +145,15 @@ function evalMode(mode, f, ph, k, A, arms){
   if(S.shape === 'bowl') ev.dz += BOWL_LIFT * Math.hypot(ev.dx, ev.dy);   /* bowl: every beam tilts up out of it */
 }
 let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
+/* Automatic transitions: every S.autoInt seconds the room moves on to the next pattern. The change is
+   not a cut: for AUTO_FADE seconds the fixtures are shared out like "灯具を分担", and the share given
+   to the new pattern grows from none to all (a fixture switches once its random number f.rnd is
+   passed, so the new pattern spreads through the room as scattered lamps). */
+const AUTO_FADE = 10;
+const AUTO = {cur:'helix', next:null, t:0, w:0};
 function computeBeams(ph){
   const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
-  const split = S.mix === 'split' && nm > 1;
+  const split = S.mix === 'split' && nm > 1, auto = S.auto === 'on';
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
     : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
     : Math.pow(12 / colCount, 0.8)) * fx.gain;
@@ -156,7 +162,10 @@ function computeBeams(ph){
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
     let dx, dy, dz, I, a;
-    if(nm === 1 || split){
+    if(auto){
+      evalMode(AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur, f, ph, k, A, arms);
+      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
+    } else if(nm === 1 || split){
       /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
       evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
