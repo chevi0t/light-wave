@@ -46,6 +46,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--beam);outline-o
 .chip{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;background:var(--raised);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-weight:700;cursor:pointer;min-height:38px;white-space:nowrap}
 .chip input{width:16px;height:16px;margin:0;accent-color:#1a1204;cursor:pointer}
 .chip.on{background:var(--lamp);border-color:var(--lamp);color:#1a1204}
+.chip.now{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--beam)}   /* the pattern the automatic transitions are on (or heading to) */
+.mixseg{gap:3px}
 .chip:focus-within{outline:2px solid var(--beam);outline-offset:2px}
 .chip input:focus-visible{outline:none}
 .bar{display:flex;align-items:center;gap:10px}
