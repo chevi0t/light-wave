@@ -1,8 +1,8 @@
-# star-wave
+# light-wave
 
 ミストが充満した部屋で、壁面に並べた可動スポットライトが描く渦や光のウェーブを、ブラウザー上の3Dで再現するシミュレーターです。音楽に合わせて光を動かすこともできます。
 
-公開ページ: https://chevi0t.github.io/star-wave/
+公開ページ: https://chevi0t.github.io/light-wave/
 
 ## 想定している空間
 
