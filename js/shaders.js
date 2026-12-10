@@ -165,12 +165,12 @@ void main(){ vec3 c = texture(u_tex, v_uv).rgb*0.227027;
   c += (texture(u_tex, v_uv + u_dir*3.2308).rgb + texture(u_tex, v_uv - u_dir*3.2308).rgb)*0.070270;
   o = vec4(c, 1.); }`;
 const COMP_FS = `#version 300 es
-precision highp float; in vec2 v_uv; uniform sampler2D u_scene; uniform sampler2D u_bloom; uniform float u_expo; uniform float u_bloomK; out vec4 o;
+precision highp float; in vec2 v_uv; uniform sampler2D u_scene; uniform sampler2D u_bloom; uniform float u_expo; uniform float u_bloomK; uniform float u_vig; out vec4 o;
 void main(){
   vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb*u_bloomK;
   c = 1. - exp(-c*u_expo);
   c = pow(c, vec3(1./2.2));
-  vec2 q = v_uv - 0.5; c *= 1. - 0.35*dot(q,q);
+  vec2 q = v_uv - 0.5; c *= 1. - u_vig*dot(q,q);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453);
   o = vec4(c + (n-0.5)/255., 1.);
 }`;

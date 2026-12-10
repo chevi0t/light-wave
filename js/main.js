@@ -10,7 +10,7 @@ const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, powerPrefe
 if(!gl){
   $('#err').hidden = false;
 } else {
-  for(const name of ['state', 'audio', 'patterns', 'shaders', 'renderer', 'camera', 'frame', 'ui']){
+  for(const name of ['state', 'audio', 'patterns', 'shaders', 'renderer', 'camera', 'frame', 'xr', 'ui']){
     const el = document.createElement('script');
     el.src = 'js/' + name + '.js';
     el.async = false;                 /* keep execution in list order */

@@ -27,6 +27,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--beam);outline-o
 .views{position:absolute;right:12px;bottom:12px;display:flex;gap:6px}
 .views button{background:rgba(12,16,23,.72);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;min-height:34px}
 .views button[aria-pressed="true"]{border-color:var(--beam);color:var(--beam)}
+.views #vr{border-color:var(--lamp);color:var(--lamp);font-weight:700;margin-left:6px}
+.views #vr[hidden]{display:none}
+.vrmsg{position:absolute;right:12px;bottom:54px;margin:0;font-size:12px;color:var(--lamp);max-width:60%;text-align:right}
+.vrmsg[hidden]{display:none}
 .hint{position:absolute;left:16px;bottom:16px;margin:0;font-size:11px;color:var(--dim);pointer-events:none;max-width:40%}
 .meter{position:absolute;right:14px;top:12px;display:flex;gap:8px;pointer-events:none;font-size:10px;color:var(--dim)}
 .meter[hidden]{display:none}
