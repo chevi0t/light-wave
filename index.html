@@ -26,7 +26,9 @@
     <button type="button" data-view="oblique" aria-pressed="false">斜め</button>
     <button type="button" data-view="inside" aria-pressed="false">室内</button>
     <button type="button" data-view="side" aria-pressed="false">側面</button>
+    <button type="button" id="vr" hidden>VRで見る</button>
   </div>
+  <p class="vrmsg" id="vrmsg" role="status" hidden></p>
   <div class="meter" id="meter" hidden aria-hidden="true"><span><i id="mb"></i>低</span><span><i id="mm"></i>中</span><span><i id="mh"></i>高</span><span><b id="mk"></b>拍</span></div>
   <div id="err" hidden>この端末のブラウザーは WebGL2 に対応していないため、シミュレーションを表示できません。別のブラウザーでお試しください。</div>
 </section>
