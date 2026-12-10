@@ -14,11 +14,12 @@ function mul(a, b){ const o = new Float32Array(16);
   for(let c = 0; c < 4; c++) for(let r = 0; r < 4; r++) o[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
   return o; }
 function viewOf(name){
-  if(S.shape === 'bowl'){             /* targets in screen space (y up); the bowl's rim is 3 m above its bottom */
-    if(name === 'entrance') return {yaw:0, pitch:0.32, dist:12.5, t:[0,3.2,0], wide:1.2};
-    if(name === 'inside') return {yaw:0, pitch:1.35, dist:10, t:[0,2.5,0], wide:1.1};
-    if(name === 'side') return {yaw:-Math.PI/2, pitch:0.02, dist:13, t:[0,3.8,0], wide:1.2};
-    return {yaw:-0.72, pitch:0.62, dist:13, t:[0,3,0], wide:1.25};
+  if(S.shape === 'bowl'){             /* targets in screen space (y up), measured from the rim (3 m above the bottom by default) */
+    const H = S.bowlDepth, e = 3 - H;  /* a shallower dish: the aim comes down with the rim, the eye a little less */
+    if(name === 'entrance') return {yaw:0, pitch:0.32, dist:12.5, t:[0,H+0.2,0], wide:1.2};
+    if(name === 'inside') return {yaw:0, pitch:1.35, dist:10 - 0.5*e, t:[0,H-0.5,0], wide:1.1};
+    if(name === 'side') return {yaw:-Math.PI/2, pitch:0.02 + 0.06*e, dist:13, t:[0,H+0.8,0], wide:1.2};
+    return {yaw:-0.72, pitch:0.62, dist:13, t:[0,H,0], wide:1.25};
   }
   const d = DEPTH;
   if(name === 'entrance') return {yaw:0, pitch:0, dist:d*0.54 + 3.2, t:[0,0,d*0.54], wide:1.12};

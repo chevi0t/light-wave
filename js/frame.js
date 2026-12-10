@@ -70,7 +70,7 @@ function frame(now){
   common(P.beam);   /* wall spots are intentionally not drawn: only the beams in the mist */
   gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain); gl.uniform1f(P.beam.u.u_open, S.shape === 'bowl' ? 1 : 0);
   gl.uniform1i(P.beam.u.u_shape, S.shape === 'bowl' ? 2 : S.shape === 'cyl' ? 1 : 0);
-  gl.uniform3f(P.beam.u.u_room, HX, HY, DEPTH); gl.uniform1f(P.beam.u.u_rad, S.shape === 'bowl' ? BOWL_R : CYL_R);
+  if(S.shape === 'bowl') gl.uniform3f(P.beam.u.u_room, BOWL_R, S.bowlDepth, S.bowlShape); else gl.uniform3f(P.beam.u.u_room, HX, HY, DEPTH); gl.uniform1f(P.beam.u.u_rad, S.shape === 'bowl' ? BOWL_R : CYL_R);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
   common(P.glow); gl.uniform3fv(P.glow.u.u_right, V.right); gl.uniform3fv(P.glow.u.u_up, V.up);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);

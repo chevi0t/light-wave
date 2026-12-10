@@ -5,7 +5,7 @@ const HX = 2, HY = 2, NC = 13, INSET = 0.03, MAX_DEPTH = 20;
 const nzFor = d => Math.floor((d - 0.4) / 0.3 + 1e-6) + 1;   /* 30 cm pitch along the depth */
 let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
-const S = {modes:['helix'], mix:'sum', follow:'normal', sens:3, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', playing:true};
+const S = {modes:['helix'], mix:'sum', follow:'normal', sens:3, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false}, angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
 const DESC = {
   helix:'各断面のスポットが1点に集光し、焦点が奥へ向かってらせんを描きます。',
   vortex:'全ビームが中心軸のまわりの円に接するように傾き、渦の目が奥行き方向に脈動します。',
@@ -28,10 +28,25 @@ function rowsFor(n){
 const FACES = {lr:[0,1], lrc:[0,1,3], all:[0,1,2,3]};
 /* Room shapes. box: 4 x 4 m square tunnel. cyl: round tube 4 m across, lights all the way round. */
 const CYL_R = HX;
-/* bowl: a half sphere 6 m across, opening upward. It is simulated like the tunnel with its axis on z
-   (bottom at z = 0, rim at z = BOWL_R), so every pattern keeps working ring by ring; frame.js stands z up.
-   Lamps sit in rings on the inside and every beam is tilted up by BOWL_LIFT (about 40 degrees). */
+/* bowl: a round dish 6 m across, opening upward. It is simulated like the tunnel with its axis on z
+   (bottom at z = 0, rim at z = S.bowlDepth), so every pattern keeps working ring by ring; frame.js stands z up.
+   Its side is a superellipse turned round the axis: (r/R)^n + ((H - z)/H)^n = 1 with H = S.bowlDepth and
+   n = S.bowlShape. n = 2 is a round dish (a half sphere when H = R), n = 1 a cone, a large n a flat
+   bottom with steep sides. Lamps sit in rings on the inside and every beam is tilted up by BOWL_LIFT
+   (about 40 degrees). */
 const BOWL_R = 3, BOWL_DEPTH = 6, BOWL_LIFT = 0.85, BOWL_SKY = 9;
+/* inside < 0 < outside, for points no higher than the rim */
+function bowlF(x, y, z){
+  const H = S.bowlDepth, n = S.bowlShape;
+  return Math.pow(Math.hypot(x, y) / BOWL_R, n) + Math.pow(Math.abs(H - z) / H, n) - 1;
+}
+/* the side's outline from the bottom (t = 0) to the rim (t = 1), with its inward normal (radial, up) */
+function bowlProfile(t){
+  const n = S.bowlShape, H = S.bowlDepth, a = t * Math.PI / 2;
+  const u = Math.pow(Math.sin(a), 2/n), v = Math.pow(Math.cos(a), 2/n);
+  const gr = Math.pow(u, n - 1) / BOWL_R, gz = Math.pow(v, n - 1) / H, gl = Math.hypot(gr, gz) || 1;
+  return {r:BOWL_R * u, z:H * (1 - v), nr:-gr/gl, nz:gz/gl};
+}
 /* columns round a curved wall: four per step of the slider (like the four flat walls) for the tube,
    up to the 30 cm pitch: 41 for the tube (12.6 m round), 62 at the bowl's rim (18.8 m round) */
 const arcCols = () => S.shape === 'bowl' ? Math.min(5 * S.rows, 62) : Math.min(4 * S.rows, 41);
@@ -67,10 +82,19 @@ function buildFixtures(){
     colCount = per;
   } else if(S.shape === 'bowl'){
     /* rings every 30 cm along the inside, from near the bottom to the rim; fewer lamps on the small rings */
-    const R = BOWL_R - INSET, rim = arcCols();
-    let ring = 0;
-    for(let al = 0.45 / BOWL_R; al <= Math.PI/2 - 0.02; al += 0.3 / BOWL_R, ring++){
-      const r = R * Math.sin(al), z = BOWL_R - R * Math.cos(al), N = Math.max(3, Math.round(rim * Math.sin(al)));
+    const rim = arcCols(), M = 400, prof = [];
+    let len = 0, ring = 0;
+    for(let i = 0; i <= M; i++){
+      const q = bowlProfile(i / M);
+      if(i) len += Math.hypot(q.r - prof[i-1].r, q.z - prof[i-1].z);
+      q.s = len; prof.push(q);
+    }
+    for(let at = 0.45, i = 0; at <= len - 0.06; at += 0.3, ring++){
+      while(i < M - 1 && prof[i+1].s < at) i++;
+      const A = prof[i], B = prof[i+1], w = (at - A.s) / Math.max(B.s - A.s, 1e-9);
+      const lerp = k => A[k] + (B[k] - A[k]) * w;
+      const r = lerp('r') + INSET * lerp('nr'), z = lerp('z') + INSET * lerp('nz');
+      const N = Math.max(3, Math.round(rim * lerp('r') / BOWL_R));
       for(let j = 0; j < N; j++){
         const th = Math.PI + (j + 0.5 * (ring % 2)) * TAU / N, ct = Math.cos(th), st = Math.sin(th);
         const p = [r * ct, r * st, z], face = Math.abs(ct) >= Math.abs(st) ? (ct < 0 ? 0 : 1) : (st < 0 ? 2 : 3);
@@ -95,7 +119,7 @@ function buildFixtures(){
   }
   if(S.shape === 'bowl'){
     $('#count').textContent = 'スポット ' + fixtures.length + ' 灯（縁 ' + colCount + ' 列 × ' + NZ + ' 段）';
-    $('#dims').textContent = 'ボウル 直径 6.0 × 深さ 3.0 m（上向き） ／ スポット 30 cm ピッチ';
+    $('#dims').textContent = 'ボウル 直径 6.0 × 深さ ' + S.bowlDepth.toFixed(1) + ' m（上向き） ／ スポット 30 cm ピッチ';
     return;
   }
   const dims = S.shape === 'cyl' ? '円筒 直径 4.0 × D ' : 'W 4.0 × H 4.0 × D ';

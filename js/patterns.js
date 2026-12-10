@@ -23,13 +23,18 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
   let L, nx, ny, nz = 0;
   if(S.shape === 'bowl'){
-    /* inside the sphere around (0, 0, BOWL_R): where the ray meets it below the rim, else it leaves into the open */
-    const qx = px, qy = py, qz = pz - BOWL_R;
-    const bh = qx*dx + qy*dy + qz*dz, c = qx*qx + qy*qy + qz*qz - BOWL_R*BOWL_R;
-    L = -bh + Math.sqrt(Math.max(bh*bh - c, 0));
-    const hz = qz + dz*L;
-    if(hz > 0){ L = BOWL_SKY; nx = ny = 0; }
-    else { const hx = qx + dx*L, hy = qy + dy*L; nx = -hx/BOWL_R; ny = -hy/BOWL_R; nz = -hz/BOWL_R; }
+    /* the dish below the rim is convex, so the ray leaves it once: through the side, or over the rim into the open */
+    const H = S.bowlDepth, n = S.bowlShape;
+    let hi = dz > 1e-6 ? (H - pz) / dz : 2 * BOWL_R + H + 1;
+    if(bowlF(px + dx*hi, py + dy*hi, Math.min(pz + dz*hi, H)) <= 0){ L = BOWL_SKY; nx = ny = 0; }
+    else {
+      let lo = 0;
+      for(let it = 0; it < 22; it++){ const m = 0.5*(lo + hi); if(bowlF(px + dx*m, py + dy*m, pz + dz*m) > 0) hi = m; else lo = m; }
+      L = hi;
+      const hx = px + dx*L, hy = py + dy*L, hz = pz + dz*L, rr = Math.hypot(hx, hy) || 1e-6;
+      const gr = Math.pow(rr / BOWL_R, n - 1) / BOWL_R, gz = Math.pow(Math.abs(H - hz) / H, n - 1) / H, gl = Math.hypot(gr, gz) || 1;
+      nx = -gr/gl * hx/rr; ny = -gr/gl * hy/rr; nz = gz/gl;
+    }
     const o = k * STRIDE;
     inst[o]=px; inst[o+1]=py; inst[o+2]=pz; inst[o+3]=dx; inst[o+4]=dy; inst[o+5]=dz; inst[o+6]=Math.max(L,0);
     inst[o+7]=r; inst[o+8]=g; inst[o+9]=b; inst[o+10]=nx; inst[o+11]=ny; inst[o+12]=nz;

@@ -41,10 +41,15 @@ out vec4 o;
 float keep(float h, vec3 n, vec3 e, float c, float soft){ return clamp(0.5 + h/(2.*c*abs(dot(e, n)) + soft), 0., 1.); }
 float inRoom(vec3 w, vec3 e, float c, float soft){
   float k;
-  if(u_shape == 2){                                  /* bowl: half sphere, open above the rim */
-    vec3 q = w - vec3(0., 0., u_rad);
-    float l = max(length(q), 1e-4);
-    return q.z > 0. ? 1. : keep(u_rad - l, -q/l, e, c, soft);
+  if(u_shape == 2){                                  /* bowl (u_room = radius, depth, shape power), open above the rim */
+    float H = u_room.y, n = u_room.z;
+    if(w.z >= H) return 1.;
+    float rr = max(length(w.xy), 1e-4), u = rr/u_room.x, v = max(H - w.z, 0.)/H;
+    float pu = pow(u, n - 1.), pv = pow(v, n - 1.);
+    vec2 g = vec2(n*pu/u_room.x, -n*pv/H);           /* gradient of u^n + v^n - 1 in (radial, z) */
+    float gl = max(length(g), 1e-4);
+    vec3 nin = -vec3(g.x*w.xy/rr, g.y)/gl;
+    return keep(-(pu*u + pv*v - 1.)/gl, nin, e, c, soft);
   }
   if(u_shape == 1){                                  /* round tube */
     float l = max(length(w.xy), 1e-4);
