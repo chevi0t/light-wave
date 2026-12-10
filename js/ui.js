@@ -3,12 +3,13 @@
 
 const FMT = {
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
-  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', period:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
+  mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', bowlDepth:v => (+v).toFixed(1) + ' m',
+  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');
   const sync = () => { S[key] = +el.value; out.textContent = FMT[key](el.value); };
-  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'rows') buildFixtures(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
+  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'bowlDepth' || key === 'bowlShape') applyBowl(key); if(key === 'rows') buildFixtures(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
 }
 document.querySelectorAll('.seg [data-key]').forEach(group => {
   group.addEventListener('click', e => {
@@ -33,9 +34,15 @@ function applyShape(){
   $('#rows-o').textContent = FMT.rows(S.rows);
   $('#depthbox').classList.toggle('off', S.shape === 'bowl');   /* the bowl has a fixed size */
   $('#depth').disabled = S.shape === 'bowl';
+  $('#bowlbox').hidden = S.shape !== 'bowl';
   DEPTH = S.shape === 'bowl' ? BOWL_DEPTH : S.depth;
   buildRoom(); buildFixtures();
   setView(curView || 'entrance', false);
+}
+function applyBowl(key){
+  if(S.shape !== 'bowl') return;
+  buildRoom(); buildFixtures();
+  if(key === 'bowlDepth' && curView) setView(curView, false);
 }
 function applyDepth(){
   const old = DEPTH; DEPTH = S.depth;

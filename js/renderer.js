@@ -31,15 +31,15 @@ function buildRoom(){
   const quad = (a,b,c,d,n) => { for(const p of [a,b,c,a,c,d]) v.push(p[0],p[1],p[2], n[0],n[1],n[2]); };
   const edge = (a, b) => l.push(a[0],a[1],a[2], b[0],b[1],b[2]);
   if(S.shape === 'bowl'){
-    /* half sphere, normals inward, in simulation space (axis z); rim outline at z = BOWL_R */
-    const R = BOWL_R, nu = 48, nv = 12;
-    const P = (u, w) => { const th = TAU*u/nu, al = Math.PI/2*w/nv; return [R*Math.sin(al)*Math.cos(th), R*Math.sin(al)*Math.sin(th), R - R*Math.cos(al)]; };
-    const N = p => [-p[0]/R, -p[1]/R, (R - p[2])/R];
+    /* the dish, normals inward, in simulation space (axis z); rim outline at z = S.bowlDepth */
+    const nu = 48, nv = 24;
+    const P = (u, w) => { const th = TAU*u/nu, q = bowlProfile(w/nv);
+      return {p:[q.r*Math.cos(th), q.r*Math.sin(th), q.z], n:[q.nr*Math.cos(th), q.nr*Math.sin(th), q.nz]}; };
     for(let w = 0; w < nv; w++) for(let u = 0; u < nu; u++){
       const a = P(u, w), b = P(u+1, w), c = P(u+1, w+1), d = P(u, w+1);
-      for(const p of [a,b,c,a,c,d]){ const n = N(p); v.push(p[0],p[1],p[2], n[0],n[1],n[2]); }
+      for(const q of [a,b,c,a,c,d]) v.push(q.p[0],q.p[1],q.p[2], q.n[0],q.n[1],q.n[2]);
     }
-    for(let u = 0; u < nu; u++) edge(P(u, nv), P(u+1, nv));
+    for(let u = 0; u < nu; u++) edge(P(u, nv).p, P(u+1, nv).p);
   } else if(S.shape === 'box'){
     quad([-x,-y,0],[-x,-y,z],[-x,y,z],[-x,y,0],[1,0,0]);
     quad([x,-y,0],[x,-y,z],[x,y,z],[x,y,0],[-1,0,0]);
