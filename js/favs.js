@@ -12,7 +12,9 @@ const FAV_DEFAULT = JSON.parse(JSON.stringify(snapshot()));   /* the start-up se
 function snapshot(){
   const o = {};
   for(const k of FAV_KEYS) o[k] = JSON.parse(JSON.stringify(S[k]));
+  /* the view: a preset by name (it adapts to the screen shape), else the exact angle, distance and target */
   if(curView) o.view = curView;
+  else { const g = goal || cam, r = v => Math.round(v * 1000) / 1000; o.cam = {yaw:r(g.yaw), pitch:r(g.pitch), dist:r(g.dist), t:g.t.map(r)}; }
   return o;
 }
 /* puts a snapshot back on the controls. Unknown keys and values that are out of range are ignored or clamped. */
@@ -48,6 +50,12 @@ function applySnapshot(o){
   applyAuto();
   syncColor();
   if(o.view && document.querySelector('[data-view="' + o.view + '"]')) setView(o.view, false);
+  else if(o.cam && [o.cam.yaw, o.cam.pitch, o.cam.dist].every(Number.isFinite) && Array.isArray(o.cam.t) && o.cam.t.length === 3 && o.cam.t.every(Number.isFinite)){
+    /* glide there, the short way round */
+    const yaw = cam.yaw + ((((o.cam.yaw - cam.yaw) % TAU) + 3*Math.PI) % TAU - Math.PI);
+    goal = {yaw, pitch:Math.max(-1.45, Math.min(1.45, o.cam.pitch)), dist:Math.max(1.5, Math.min(40, o.cam.dist)), t:o.cam.t.slice()};
+    clearViewButtons();
+  }
 }
 
 /* ---------- share links ---------- */
