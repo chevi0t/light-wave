@@ -3,8 +3,8 @@
 
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
-            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0,
-            beatN:0, hit:0, spec:null, specPk:null, specRaw:null, hist:null, histAt:0, histAcc:0};
+            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0, rPk:2, agc:null,
+            beatN:0, hit:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
    limited by motors, and falls back more slowly.
@@ -24,7 +24,7 @@ function ensureCtx(){
        through a low-pass, a short look at the raw bass waveform for the beats. The spectrum needs a
        long window that lags the music by tens of milliseconds; the waveform is read as it arrives. */
     AU.inp = c.createGain();
-    AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.2; AU.ana.minDecibels = -85; AU.ana.maxDecibels = -18;
+    AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.2; AU.ana.minDecibels = -100; AU.ana.maxDecibels = -10;   /* wide, so a loud microphone does not clip */
     AU.data = new Uint8Array(AU.ana.frequencyBinCount);
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150; lp.Q.value = 0.5;
     AU.kana = c.createAnalyser(); AU.kana.fftSize = 1024; AU.kdata = new Float32Array(AU.kana.fftSize);
@@ -194,7 +194,21 @@ if(MOBILE){
 const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk')};
 /* 帯域マップ: SPEC_N bands spaced evenly in pitch from 40 Hz to 12 kHz */
 const SPEC_N = 16, SPEC_LO = 40, SPEC_HI = 12000;
-AU.spec = new Float32Array(SPEC_N); AU.specPk = new Float32Array(SPEC_N).fill(0.1); AU.specRaw = new Float32Array(SPEC_N);
+AU.spec = new Float32Array(SPEC_N); AU.specRaw = new Float32Array(SPEC_N);
+/* Automatic sensitivity. Each band (low, mid, high and the 16 of 帯域マップ) keeps a floor that
+   drops at once to quiet moments and creeps up slowly, and a ceiling that jumps to loud moments
+   and sinks slowly. The band is then read as where it sits between the two, so loud and quiet
+   inputs both move the lights over their whole range, and a steady drone settles to the floor.
+   The analyser's values are in decibels, so the range is in decibels too (at least AGC_SPAN). */
+const AGC_SPAN = 0.09, AGC_GATE = 0.12;   /* about 8 dB; below about -89 dB counts as silence */
+function agcBand(){ return {lo:0, hi:0}; }
+AU.agc = Array.from({length:3 + SPEC_N}, agcBand);
+function agc(t, raw, dt){
+  t.lo += (raw - t.lo) * (1 - Math.exp(-dt * (raw < t.lo ? 4 : 0.35)));
+  t.hi = raw > t.hi ? raw : t.hi + (raw - t.hi) * (1 - Math.exp(-dt * 0.2));
+  const span = Math.max(t.hi - t.lo, AGC_SPAN), gate = Math.min(Math.max((t.hi - AGC_GATE) / 0.05, 0), 1);
+  return Math.min(Math.max((raw - t.lo) / span, 0), 1) * gate;
+}
 /* 奥へ伝わる: the last HIST_LEN / HIST_HZ seconds of [level, bass, beat flash], newest at AU.histAt */
 const HIST_HZ = 60, HIST_LEN = 240;
 AU.hist = new Float32Array(HIST_LEN * 3);
@@ -224,22 +238,24 @@ function analyse(dt){
     let e = 0; for(let i = kd.length - nk; i < kd.length; i++) e += kd[i]*kd[i];
     const k = Math.sqrt(e / nk);
     AU.since += dt;
-    if(k > AU.kAvg*2.0 + 0.004 && k > AU.kPrev*1.3 && AU.since > 0.2){
+    /* how far the jump must go adapts too: about half as high as the recent strongest jumps,
+       so a dense, loud mix (where kicks rise little above the bass line) still gives beats */
+    const ratio = k / Math.max(AU.kAvg, 1e-5);
+    AU.rPk = Math.max(Math.min(ratio, 4), 1.3 + (AU.rPk - 1.3) * Math.exp(-dt*0.35));
+    if(ratio > Math.max(1.25, 1 + 0.55*(AU.rPk - 1)) && k > AU.kPrev*1.08 && k > 0.0005 && AU.since > 0.3){
       AU.beat = 1; AU.hit = 1; AU.beatN++; AU.mom += FOLLOW[S.follow].push; AU.since = 0;
     }
     AU.kAvg += (k - AU.kAvg) * (1 - Math.exp(-dt*1.6));
     AU.kPrev = Math.max(k, AU.kPrev * Math.exp(-dt*5));   /* a kick's own wobble does not count again */
     AU.prev = rb; AU.raw = [rb, rm, rh];
   }
-  const follow = (cur, raw, floor, gain) => { const v = Math.min(Math.max((raw - floor) * gain * S.sens, 0), 1);
-    return cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5))); };
-  AU.bass = follow(AU.bass, rb, 0.18, 1.7); AU.mid = follow(AU.mid, rm, 0.05, 1.9); AU.high = follow(AU.high, rh, 0.02, 2.6);
+  const follow = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5)));
+  const G = AU.agc;
+  AU.bass = follow(AU.bass, agc(G[0], rb, dt)); AU.mid = follow(AU.mid, agc(G[1], rm, dt)); AU.high = follow(AU.high, agc(G[2], rh, dt));
   AU.level = 0.5*AU.bass + 0.3*AU.mid + 0.2*AU.high;
-  /* each band against its own recent peak, so quiet highs light up as readily as loud bass */
+  /* each band against its own range, so quiet highs light up as readily as loud bass */
   for(let i = 0; i < SPEC_N; i++){
-    const r = on ? AU.specRaw[i] : 0;
-    AU.specPk[i] = Math.max(r, AU.specPk[i] * Math.exp(-dt*0.25), 0.12);
-    const v = Math.pow(Math.min(r / AU.specPk[i], 1), 3);
+    const v = Math.pow(agc(G[3 + i], on ? AU.specRaw[i] : 0, dt), 1.5);
     AU.spec[i] += (v - AU.spec[i]) * (1 - Math.exp(-dt * (v > AU.spec[i] ? 40 : 7)));
   }
   AU.beat *= Math.exp(-dt*5);
