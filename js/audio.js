@@ -4,7 +4,7 @@
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
             sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0, rPk:2, agc:null,
-            beatN:0, hit:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
+            beatN:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
    limited by motors, and falls back more slowly.
@@ -14,7 +14,7 @@ const FOLLOW = {
   normal:{up:4,   down:1.5,  bUp:40, bDown:4,   flash:0.55, push:0.20, pd:7,  sp0:0.50, sp1:0.90},
   quick: {up:30,  down:5,    bUp:60, bDown:5,   flash:0.70, push:0.45, pd:14, sp0:0.45, sp1:1.30}
 };
-const fx = {amp:1, gain:1, angle:1};      /* what the sound currently does to the lights */
+const fx = {amp:1, gain:1, angle:1, vocal:0, excite:0};      /* what the sound currently does to the lights */
 function ensureCtx(){
   if(!AU.ctx){
     const C = window.AudioContext || window.webkitAudioContext;
@@ -26,9 +26,19 @@ function ensureCtx(){
     AU.inp = c.createGain();
     AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.2; AU.ana.minDecibels = -100; AU.ana.maxDecibels = -10;   /* wide, so a loud microphone does not clip */
     AU.data = new Uint8Array(AU.ana.frequencyBinCount);
-    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150; lp.Q.value = 0.5;
+    /* two low-passes in a row at 100 Hz: the kick drum's body passes, voices and bass-line harmonics mostly do not */
+    const lp = c.createBiquadFilter(), lp2 = c.createBiquadFilter();
+    lp.type = lp2.type = 'lowpass'; lp.frequency.value = lp2.frequency.value = 100; lp.Q.value = lp2.Q.value = 0.7;
     AU.kana = c.createAnalyser(); AU.kana.fftSize = 1024; AU.kdata = new Float32Array(AU.kana.fftSize);
-    AU.inp.connect(AU.ana); AU.inp.connect(lp); lp.connect(AU.kana);
+    AU.inp.connect(AU.ana); AU.inp.connect(lp); lp.connect(lp2); lp2.connect(AU.kana);
+    /* left minus right: what is not in the centre. A singer is usually mixed in the centre, so with
+       stereo capture the voice band is compared with this. A mono microphone gives left = right. */
+    AU.inp.channelCount = 2; AU.inp.channelCountMode = 'explicit'; AU.inp.channelInterpretation = 'speakers';
+    const sp = c.createChannelSplitter(2), neg = c.createGain(), side = c.createGain();
+    neg.gain.value = -1; side.channelCount = 1; side.channelCountMode = 'explicit';
+    AU.inp.connect(sp); sp.connect(side, 0); sp.connect(neg, 1); neg.connect(side);
+    AU.sana = c.createAnalyser(); AU.sana.fftSize = 2048; AU.sana.smoothingTimeConstant = 0.2; AU.sana.minDecibels = -100; AU.sana.maxDecibels = -10;
+    AU.sdata = new Uint8Array(AU.sana.frequencyBinCount); side.connect(AU.sana);
     AU.out = c.createGain(); AU.out.gain.value = S.vol;
     const comp = c.createDynamicsCompressor(); AU.out.connect(comp); comp.connect(c.destination);
     const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0);
@@ -191,7 +201,7 @@ if(MOBILE){
   const cap = document.querySelector('[data-src="capture"]'), mic = document.querySelector('[data-src="mic"]');
   if(cap && mic){ cap.hidden = true; mic.classList.add('main'); }
 }
-const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk')};
+const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk'), v:$('#mv'), x:$('#mx')};
 /* 帯域マップ: SPEC_N bands spaced evenly in pitch from 40 Hz to 12 kHz */
 const SPEC_N = 16, SPEC_LO = 40, SPEC_HI = 12000;
 AU.spec = new Float32Array(SPEC_N); AU.specRaw = new Float32Array(SPEC_N);
@@ -202,7 +212,7 @@ AU.spec = new Float32Array(SPEC_N); AU.specRaw = new Float32Array(SPEC_N);
    The analyser's values are in decibels, so the range is in decibels too (at least AGC_SPAN). */
 const AGC_SPAN = 0.09, AGC_GATE = 0.12;   /* about 8 dB; below about -89 dB counts as silence */
 function agcBand(){ return {lo:0, hi:0}; }
-AU.agc = Array.from({length:3 + SPEC_N}, agcBand);
+AU.agc = Array.from({length:4 + SPEC_N}, agcBand);   /* low, mid, high, the 16 bands, voice */
 function agc(t, raw, dt){
   t.lo += (raw - t.lo) * (1 - Math.exp(-dt * (raw < t.lo ? 4 : 0.35)));
   t.hi = raw > t.hi ? raw : t.hi + (raw - t.hi) * (1 - Math.exp(-dt * 0.2));
@@ -217,9 +227,103 @@ function histAgo(sec, j){
   const a = ((AU.histAt - i) % HIST_LEN + HIST_LEN) % HIST_LEN, b = (a - 1 + HIST_LEN) % HIST_LEN;
   return AU.hist[a*3 + j] * (1 - w) + AU.hist[b*3 + j] * w;
 }
+/* Beat tracking. Raw onsets alone come irregularly: a bass note or a tom between the kicks
+   counts too, and a soft kick is missed. So the onsets only teach a steady clock:
+   1. the onset strength (rise of the bass energy) is kept for the last ENV_LEN / ENV_HZ seconds;
+   2. every half second its autocorrelation gives the tempo (75-190 BPM, leaning to about 120);
+   3. with a clear tempo, onsets off its grid are ignored, and once the onsets keep landing on the
+      grid the next beat is shown a little before it is due (S.beatLead).
+   Without a clear tempo only strong hits count. */
+const ENV_HZ = 60, ENV_LEN = 480;
+const BT = {env:new Float32Array(ENV_LEN), at:0, acc:0, lnPrev:0, acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0, last:-9, armed:false, pred:0, str:1.5};
+function beatNow(){ AU.beat = 1; AU.hit = 1; AU.beatN++; AU.mom += FOLLOW[S.follow].push; }
+function tempoEstimate(){
+  const N = 360, e = BT.env, at = BT.at;
+  const x = new Float32Array(N); let m = 0;
+  for(let i = 0; i < N; i++){ x[i] = e[(at - N + 1 + i + ENV_LEN) % ENV_LEN]; m += x[i]; }
+  m /= N; let r0 = 0;
+  for(let i = 0; i < N; i++){ x[i] -= m; r0 += x[i]*x[i]; }
+  if(r0 < 1e-6){ BT.conf *= 0.5; return; }
+  const ac = L => { let r = 0; for(let i = L; i < N; i++) r += x[i]*x[i-L]; return r / r0; };
+  const lo = Math.floor(ENV_HZ*60/190), hi = Math.ceil(ENV_HZ*60/75), r = [];
+  for(let L = 0; L <= 2*hi + 1; L++) r.push(L >= lo ? ac(L) : 0);
+  let best = 0, bestS = -1;
+  for(let L = lo; L <= hi; L++){
+    const bpm = ENV_HZ*60/L, prior = Math.exp(-0.5*Math.pow(Math.log2(bpm/120)/0.7, 2));
+    const sc = (r[L] + 0.5*r[2*L]) * (0.8 + 0.2*prior);       /* the true beat also repeats at twice its period */
+    if(sc > bestS){ bestS = sc; best = L; }
+  }
+  /* refine the lag between whole samples */
+  const a = r[best-1], b = r[best], c = r[best+1], d = a - 2*b + c, off = d < 0 ? Math.max(-0.5, Math.min(0.5, 0.5*(a - c)/d)) : 0;
+  const per = (best + off) / ENV_HZ;
+  BT.conf += (Math.max(r[best], 0) - BT.conf) * 0.4;
+  /* follow a tempo change, but do not jump to a double or half tempo on one reading */
+  const q = per / BT.period;
+  if(BT.n < 2 || Math.abs(q - 1) < 0.12) BT.period += (per - BT.period) * (BT.n < 2 ? 1 : 0.35);
+  else if(++BT.near > 3){ BT.period = per; BT.near = 0; }
+  if(Math.abs(q - 1) < 0.12) BT.near = 0;
+  BT.n++;
+}
+function trackBeat(dt, k, onset, strength){
+  /* onset strength: the rise of the bass energy against its average, so kicks outweigh bass notes */
+  const o = Math.max(k - BT.lnPrev, 0) / Math.max(AU.kAvg, 1e-4); BT.lnPrev = k;
+  BT.acc += dt;
+  let pushed = false;
+  while(BT.acc >= 1/ENV_HZ){ BT.acc -= 1/ENV_HZ; BT.at = (BT.at + 1) % ENV_LEN; BT.env[BT.at] = pushed ? 0 : o; pushed = true; }
+  if(!pushed) BT.env[BT.at] = Math.max(BT.env[BT.at], o);
+  BT.acT += dt;
+  if(BT.acT >= 0.5){ BT.acT = 0; tempoEstimate(); }
+  BT.t += dt;
+  const P = BT.period, n = (BT.t - BT.last) / P, steady = BT.conf > 0.3, locked = steady && BT.lock > 0.5;
+  if(onset){
+    /* on a beat of the grid, or a strong hit halfway between (syncopated kicks of breakbeats) */
+    const onGrid = n > 0.8 && (Math.abs(n - Math.round(n)) < 0.18 || (Math.abs(2*n - Math.round(2*n)) < 0.2 && strength > 0.9*BT.str));
+    if(BT.armed && Math.abs(BT.t - BT.pred) < 0.18*P){
+      /* the kick of a beat already shown ahead of time: it only corrects the clock */
+      BT.last = BT.t; BT.armed = false; BT.lock += (1 - BT.lock)*0.2; BT.str += (strength - BT.str)*0.2;
+    } else if(steady ? (onGrid || n > 2.5 || strength > 1.6*BT.str) : strength > Math.max(1.7, 1 + 0.6*(AU.rPk - 1))){
+      /* steady pulse: hits on the grid (or much stronger than the beats so far, when the grid was on
+         the off-beat). No steady pulse (breaks, sparse or quiet music, talking): only clear hits count */
+      if(onGrid) BT.lock += (1 - BT.lock)*0.2; else if(steady) BT.lock *= 0.7;
+      BT.str += (strength - BT.str)*0.2;
+      BT.last = BT.t; BT.armed = false; beatNow();
+    }
+  }
+  /* Locked on: show the next beat S.beatLead ms before it is due, which offsets the delay of the
+     microphone, the analysis and the screen. The kick that follows only corrects the clock; if it
+     does not come, the clock keeps the beat going and trusts itself a little less. */
+  const m = (BT.t - BT.last) / P;
+  if(locked && !BT.armed && m >= 1 - S.beatLead/1000/P && m < 1.3){ BT.armed = true; BT.pred = BT.last + P; beatNow(); }
+  if(BT.armed && BT.t > BT.pred + 0.18*P){ BT.last = BT.pred; BT.armed = false; BT.lock *= 0.9; }
+}
+/* Voice. Real separation is too heavy for a page, so this estimates how much the 250 Hz - 3.5 kHz
+   band sounds like singing: its level, how much of it stands in sharp harmonic peaks (a voice, but
+   also a guitar or a synth lead, unlike drums and noise), and, with stereo capture, how much of it
+   is in the centre of the mix. Returns [level, tonal 0..1]. */
+const VOX_LO = 250, VOX_HI = 3500;
+function voice(d, hz){
+  const a = Math.round(VOX_LO/hz), b = Math.round(VOX_HI/hz);
+  let lev = 0, peak = 0;
+  for(let i = a; i <= b; i++){
+    lev += d[i];
+    let loc = 0; for(let j = -4; j <= 4; j++) loc += d[i + j]; loc /= 9;
+    peak += Math.max(d[i] - loc, 0);
+  }
+  lev /= (b - a + 1) * 255; peak /= (b - a + 1) * 255;
+  let tonal = Math.min(Math.max((peak - 0.008) / 0.03, 0), 1);
+  AU.sana.getByteFrequencyData(AU.sdata);
+  let sideLev = 0; for(let i = a; i <= b; i++) sideLev += AU.sdata[i];
+  sideLev /= (b - a + 1) * 255;
+  AU.stereo = sideLev > 0.02;                       /* a mono source leaves the side empty (-98 dB) */
+  /* centre: the voice band at least 3 dB above its side part counts, 15 dB or more fully */
+  AU.center = AU.stereo ? Math.min(Math.max(((lev - sideLev) * 90 - 3) / 12, 0), 1) : 1;
+  return [lev, tonal * AU.center];
+}
+let voiceRaw = [0, 0];
 function analyse(dt){
   const on = AU.src !== 'off' && AU.ana && S.playing;
   let rb = 0, rm = 0, rh = 0;
+  if(!on) voiceRaw = [0, 0];
   if(on){
     AU.ana.getByteFrequencyData(AU.data);
     const hz = AU.ctx.sampleRate / AU.ana.fftSize, d = AU.data;
@@ -238,16 +342,17 @@ function analyse(dt){
     let e = 0; for(let i = kd.length - nk; i < kd.length; i++) e += kd[i]*kd[i];
     const k = Math.sqrt(e / nk);
     AU.since += dt;
-    /* how far the jump must go adapts too: about half as high as the recent strongest jumps,
-       so a dense, loud mix (where kicks rise little above the bass line) still gives beats */
+    /* an onset: bass energy jumping well above its recent average. How far it must jump adapts:
+       about half as high as the recent strongest jumps, so a dense, loud mix still gives onsets */
     const ratio = k / Math.max(AU.kAvg, 1e-5);
     AU.rPk = Math.max(Math.min(ratio, 4), 1.3 + (AU.rPk - 1.3) * Math.exp(-dt*0.35));
-    if(ratio > Math.max(1.25, 1 + 0.55*(AU.rPk - 1)) && k > AU.kPrev*1.08 && k > 0.0005 && AU.since > 0.3){
-      AU.beat = 1; AU.hit = 1; AU.beatN++; AU.mom += FOLLOW[S.follow].push; AU.since = 0;
-    }
+    const onset = ratio > Math.max(1.25, 1 + 0.55*(AU.rPk - 1)) && k > AU.kPrev*1.08 && k > 0.0005 && AU.since > 0.25;
+    if(onset) AU.since = 0;
     AU.kAvg += (k - AU.kAvg) * (1 - Math.exp(-dt*1.6));
     AU.kPrev = Math.max(k, AU.kPrev * Math.exp(-dt*5));   /* a kick's own wobble does not count again */
+    trackBeat(dt, k, onset, ratio);
     AU.prev = rb; AU.raw = [rb, rm, rh];
+    voiceRaw = voice(d, hz);
   }
   const follow = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5)));
   const G = AU.agc;
@@ -258,6 +363,19 @@ function analyse(dt){
     const v = Math.pow(agc(G[3 + i], on ? AU.specRaw[i] : 0, dt), 1.5);
     AU.spec[i] += (v - AU.spec[i]) * (1 - Math.exp(-dt * (v > AU.spec[i] ? 40 : 7)));
   }
+  const vRaw = agc(G[3 + SPEC_N], voiceRaw[0], dt) * voiceRaw[1];
+  AU.vocal = AU.vocal + (vRaw - AU.vocal) * (1 - Math.exp(-dt * (vRaw > AU.vocal ? 12 : 3)));
+  AU.sVocal += (AU.vocal - AU.sVocal) * (1 - Math.exp(-dt * 2));
+  /* Excitement (サビ): loudness, highs and voice over the last few seconds against the last ~40 s.
+     It is a guess from the sound, not a real look at the song's structure: a loud, bright, sung
+     passage after quieter ones reads as a chorus. Raw levels (before the automatic sensitivity),
+     in the analyser's decibel scale. */
+  const loud = on ? 0.45*rb + 0.3*rm + 0.25*rh + 0.08*AU.vocal : 0;
+  AU.exT = on ? (AU.exT || 0) + dt : 0;                   /* the long average starts from what was heard so far */
+  AU.exS += (loud - AU.exS) * (1 - Math.exp(-dt / 3));
+  AU.exL += (loud - AU.exL) * (1 - Math.exp(-dt / Math.min(AU.exL > loud ? 40 : 25, 1 + AU.exT)));
+  const ex = on ? Math.min(Math.max((AU.exS - AU.exL - 0.025) / 0.05, 0), 1) : 0;
+  AU.excite += (ex - AU.excite) * (1 - Math.exp(-dt * (ex > AU.excite ? 0.8 : 0.35)));
   AU.beat *= Math.exp(-dt*5);
   AU.hit *= Math.exp(-dt*9);
   const live = AU.src !== 'off', R = S.react;
@@ -272,7 +390,11 @@ function analyse(dt){
   fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass : 1;
   fx.gain = live && R.bright ? 0.3 + 1.0*AU.bLevel + F.flash*AU.beat : 1;
   fx.angle = live && R.angle ? 0.6 + 1.0*AU.sMid : 1;
+  fx.vocal = live && R.vocal ? AU.sVocal : 0;
+  fx.excite = live && S.chorus === 'on' ? AU.excite : 0;
+  fx.gain *= 1 + 0.6*fx.excite; fx.amp *= 1 + 0.25*fx.excite;
   if(live){
+    mEl.v.style.height = (2 + 46*AU.vocal) + 'px'; mEl.x.style.opacity = 0.15 + 0.85*AU.excite;
     mEl.b.style.height = (2 + 46*AU.bass) + 'px'; mEl.m.style.height = (2 + 46*AU.mid) + 'px'; mEl.h.style.height = (2 + 46*AU.high) + 'px';
     mEl.k.style.opacity = 0.15 + 0.85*AU.beat;
   }

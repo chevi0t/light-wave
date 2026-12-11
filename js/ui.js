@@ -4,7 +4,7 @@
 const FMT = {
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
   mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', bowlDepth:v => (+v).toFixed(1) + ' m',
-  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', autoInt:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
+  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', beatLead:v => v + ' ms', autoInt:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');

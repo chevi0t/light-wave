@@ -29,7 +29,7 @@
     <button type="button" id="vr" hidden>VRで見る</button>
   </div>
   <p class="vrmsg" id="vrmsg" role="status" hidden></p>
-  <div class="meter" id="meter" hidden aria-hidden="true"><span><i id="mb"></i>低</span><span><i id="mm"></i>中</span><span><i id="mh"></i>高</span><span><b id="mk"></b>拍</span></div>
+  <div class="meter" id="meter" hidden aria-hidden="true"><span><i id="mb"></i>低</span><span><i id="mm"></i>中</span><span><i id="mh"></i>高</span><span><b id="mk"></b>拍</span><span class="vox"><i id="mv"></i>声</span><span class="ex"><b id="mx"></b>サビ</span></div>
   <div id="err" hidden>この端末のブラウザーは WebGL2 に対応していないため、シミュレーションを表示できません。別のブラウザーでお試しください。</div>
 </section>
 
@@ -93,11 +93,16 @@
       <button type="button" data-val="spectrum" aria-pressed="false">帯域マップ</button>
       <button type="button" data-val="step" aria-pressed="false">拍で刻む</button></div>
       <p class="rdesc" id="rdesc"></p></div>
+    <div class="ctl wide"><label for="beatLead">拍の先読み（テンポが安定したら早めに光らせる） <output id="beatLead-o"></output></label><input type="range" id="beatLead" min="0" max="200" step="10" value="50"></div>
     <div class="seg"><span>音で動かす項目</span><div role="group" aria-label="音で動かす項目" id="react">
       <button type="button" data-react="amp" aria-pressed="true">低音→振幅</button>
       <button type="button" data-react="bright" aria-pressed="true">音量→明るさ</button>
       <button type="button" data-react="speed" aria-pressed="true">拍→速度</button>
-      <button type="button" data-react="angle" aria-pressed="false">中音→角度</button></div></div>
+      <button type="button" data-react="angle" aria-pressed="false">中音→角度</button>
+      <button type="button" data-react="vocal" aria-pressed="false">声→色</button></div></div>
+    <div class="seg"><span>サビで派手に</span><div role="group" aria-label="サビで派手に" data-key="chorus">
+      <button type="button" data-val="off" aria-pressed="false">オフ</button>
+      <button type="button" data-val="on" aria-pressed="true">盛り上がりで明るさ・動き・色を強める</button></div></div>
     <div class="ctl"><label for="vol">サンプル音量 <output id="vol-o"></output></label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></div>
     <div class="seg"><span>ビーム角</span><div role="group" aria-label="ビーム角の変移" data-key="angleAuto">
       <button type="button" data-val="off" aria-pressed="true">固定</button>

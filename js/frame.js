@@ -21,7 +21,7 @@ function advance(now){
       ph += (stepGoal - ph) * (1 - Math.exp(-dt*STEP_RATE));
     } else {
       stepGoal = null;
-      ph += dt * S.speed * TAU * 0.2 * (sync ? F.sp0 + F.sp1*AU.sLevel : 1);
+      ph += dt * S.speed * TAU * 0.2 * (sync ? F.sp0 + F.sp1*AU.sLevel : 1) * (1 + 0.5*fx.excite);
       if(sync) ph += AU.mom * F.pd * dt * Math.sign(S.speed || 1);   /* each beat eases the motion forward a little */
     }
     AU.mom *= Math.exp(-F.pd * dt);
