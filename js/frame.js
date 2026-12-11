@@ -3,15 +3,27 @@
    drawView() draws one eye's view, so the screen and the VR headset (xr.js) share it. */
 
 let ph = 0, tm = 0, last = 0, slow = 0, frameCount = 0, tick8 = 0;
+const STEP_RAD = 0.7, STEP_RATE = 16;          /* 拍で刻む: phase per beat, and how fast the heads get there (1/s) */
+let stepGoal = null, stepBeat = 0;
 /* time, sound and pattern state: once per frame, shared by the screen and the headset */
 function advance(now){
   const dt = Math.min((now - last)/1000 || 0, 0.1); last = now;
   analyse(dt);
   if(S.playing){
-    const sync = AU.src !== 'off' && S.react.speed;
+    const live = AU.src !== 'off', sync = live && S.react.speed;
     const F = FOLLOW[S.follow];
-    ph += dt * S.speed * TAU * 0.2 * (sync ? F.sp0 + F.sp1*AU.sLevel : 1);
-    if(sync) ph += AU.mom * F.pd * dt * Math.sign(S.speed || 1);   /* each beat eases the motion forward a little */
+    if(live && S.reactStyle === 'step'){
+      /* 拍で刻む: each beat sets the next stop a step ahead and the heads snap there; between beats
+         they creep on slowly, so a quiet passage does not freeze the room */
+      if(stepGoal === null){ stepGoal = ph; stepBeat = AU.beatN; }
+      if(AU.beatN !== stepBeat){ stepGoal += STEP_RAD * S.speed * (0.8 + 0.6*AU.sLevel); stepBeat = AU.beatN; }
+      stepGoal += dt * S.speed * TAU * 0.2 * 0.12;
+      ph += (stepGoal - ph) * (1 - Math.exp(-dt*STEP_RATE));
+    } else {
+      stepGoal = null;
+      ph += dt * S.speed * TAU * 0.2 * (sync ? F.sp0 + F.sp1*AU.sLevel : 1);
+      if(sync) ph += AU.mom * F.pd * dt * Math.sign(S.speed || 1);   /* each beat eases the motion forward a little */
+    }
     AU.mom *= Math.exp(-F.pd * dt);
     autoT += dt;
     if(S.auto === 'on') stepAuto(dt);

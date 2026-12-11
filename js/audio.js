@@ -3,14 +3,16 @@
 
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
-            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0};
+            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0,
+            beatN:0, hit:0, spec:null, specPk:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
-   envelopes; brightness may follow faster, since dimming is not limited by motors.
+   envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
+   limited by motors, and falls back more slowly.
    up/down: envelope rates per second, push: phase added per beat (rad), pd: how quickly that push is spent */
 const FOLLOW = {
-  calm:  {up:0.9, down:0.45, bUp:3,  bDown:1.2, flash:0.15, push:0.07, pd:2,  sp0:0.65, sp1:0.45},
-  normal:{up:4,   down:1.5,  bUp:12, bDown:4,   flash:0.40, push:0.20, pd:4,  sp0:0.50, sp1:0.90},
-  quick: {up:30,  down:5,    bUp:30, bDown:5,   flash:0.60, push:0.45, pd:14, sp0:0.45, sp1:1.30}
+  calm:  {up:0.9, down:0.45, bUp:6,  bDown:1.2, flash:0.20, push:0.07, pd:2,  sp0:0.65, sp1:0.45},
+  normal:{up:4,   down:1.5,  bUp:40, bDown:4,   flash:0.55, push:0.20, pd:7,  sp0:0.50, sp1:0.90},
+  quick: {up:30,  down:5,    bUp:60, bDown:5,   flash:0.70, push:0.45, pd:14, sp0:0.45, sp1:1.30}
 };
 const fx = {amp:1, gain:1, angle:1};      /* what the sound currently does to the lights */
 function ensureCtx(){
@@ -18,8 +20,15 @@ function ensureCtx(){
     const C = window.AudioContext || window.webkitAudioContext;
     if(!C) throw new Error('noctx');
     const c = AU.ctx = new C();
-    AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.5; AU.ana.minDecibels = -85; AU.ana.maxDecibels = -18;
+    /* every source goes into inp, which feeds two analysers: the spectrum (levels and bands) and,
+       through a low-pass, a short look at the raw bass waveform for the beats. The spectrum needs a
+       long window that lags the music by tens of milliseconds; the waveform is read as it arrives. */
+    AU.inp = c.createGain();
+    AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.2; AU.ana.minDecibels = -85; AU.ana.maxDecibels = -18;
     AU.data = new Uint8Array(AU.ana.frequencyBinCount);
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150; lp.Q.value = 0.5;
+    AU.kana = c.createAnalyser(); AU.kana.fftSize = 1024; AU.kdata = new Float32Array(AU.kana.fftSize);
+    AU.inp.connect(AU.ana); AU.inp.connect(lp); lp.connect(AU.kana);
     AU.out = c.createGain(); AU.out.gain.value = S.vol;
     const comp = c.createDynamicsCompressor(); AU.out.connect(comp); comp.connect(c.destination);
     const nb = c.createBuffer(1, c.sampleRate, c.sampleRate), d = nb.getChannelData(0);
@@ -90,7 +99,7 @@ const SONGS = {
 };
 function startSong(key){
   const song = SONGS[key], c = AU.ctx, bus = c.createGain(), d = 60 / song.bpm / 4;
-  bus.connect(AU.ana); bus.connect(AU.out); AU.bus = bus;
+  bus.connect(AU.inp); bus.connect(AU.out); AU.bus = bus;
   let step = 0, next = c.currentTime + 0.08;
   AU.timer = setInterval(() => {
     if(next < c.currentTime - 0.05) next = c.currentTime + 0.02;        /* tab was in the background: skip ahead */
@@ -147,7 +156,7 @@ async function setSource(key){
         if(seq !== srcSeq){ st.getTracks().forEach(t => t.stop()); return; }      /* another source was picked meanwhile */
         if(!st.getAudioTracks().length){ st.getTracks().forEach(t => t.stop()); throw new Error('noaudio'); }
         if(AU.ctx.state !== 'running' && S.playing) await AU.ctx.resume();     /* the await above can leave the context suspended */
-        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only, never played back */
+        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.inp);    /* analysed only, never played back */
         st.getTracks().forEach(t => t.addEventListener('ended', () => { if(AU.stream === st) setSource('off'); }));
         say('取り込み中：共有したタブ・画面の音に反応しています。音が出ていないとメーターは動きません。');
       } else if(key === 'mic'){
@@ -155,11 +164,11 @@ async function setSource(key){
         if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
         let st;
         /* processing meant for voice calls would cancel or flatten the music, so it is turned off */
-        try{ st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+        try{ st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false, latency:0}}); }
         catch(err){ err.mic = true; throw err; }
         if(seq !== srcSeq){ st.getTracks().forEach(t => t.stop()); return; }
         if(AU.ctx.state !== 'running' && S.playing) await AU.ctx.resume();
-        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only: playing it back would howl */
+        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.inp);    /* analysed only: playing it back would howl */
         st.getTracks().forEach(t => t.addEventListener('ended', () => { if(AU.stream === st) setSource('off'); }));
         say('マイクで拾っています：周りで鳴っている音に反応します。スピーカーの近くに置くと反応しやすくなります。'
           + (MOBILE ? 'マイクを使っている間は、同じ端末で再生している音楽が止まったり小さくなったりすることがあります。' : ''));
@@ -183,30 +192,67 @@ if(MOBILE){
   if(cap && mic){ cap.hidden = true; mic.classList.add('main'); }
 }
 const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk')};
+/* 帯域マップ: SPEC_N bands spaced evenly in pitch from 40 Hz to 12 kHz */
+const SPEC_N = 16, SPEC_LO = 40, SPEC_HI = 12000;
+AU.spec = new Float32Array(SPEC_N); AU.specPk = new Float32Array(SPEC_N).fill(0.1); AU.specRaw = new Float32Array(SPEC_N);
+/* 奥へ伝わる: the last HIST_LEN / HIST_HZ seconds of [level, bass, beat flash], newest at AU.histAt */
+const HIST_HZ = 60, HIST_LEN = 240;
+AU.hist = new Float32Array(HIST_LEN * 3);
+function histAgo(sec, j){
+  const u = Math.min(Math.max(sec * HIST_HZ, 0), HIST_LEN - 2), i = Math.floor(u), w = u - i;
+  const a = ((AU.histAt - i) % HIST_LEN + HIST_LEN) % HIST_LEN, b = (a - 1 + HIST_LEN) % HIST_LEN;
+  return AU.hist[a*3 + j] * (1 - w) + AU.hist[b*3 + j] * w;
+}
 function analyse(dt){
   const on = AU.src !== 'off' && AU.ana && S.playing;
   let rb = 0, rm = 0, rh = 0;
   if(on){
     AU.ana.getByteFrequencyData(AU.data);
     const hz = AU.ctx.sampleRate / AU.ana.fftSize, d = AU.data;
-    const band = (lo, hi) => { let a = Math.max(1, Math.round(lo/hz)), b = Math.min(d.length - 1, Math.round(hi/hz)), sum = 0;
+    const band = (lo, hi) => { let a = Math.max(1, Math.round(lo/hz)), b = Math.min(d.length - 1, Math.max(Math.round(hi/hz), a)), sum = 0;
       for(let i = a; i <= b; i++) sum += d[i]; return sum / ((b - a + 1) * 255); };
     rb = band(35, 160); rm = band(160, 2000); rh = band(2000, 10000);
-    /* a beat is a jump in bass energy well above its recent average */
+    for(let i = 0; i < SPEC_N; i++){
+      const lo = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, i / SPEC_N), hi = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, (i + 1) / SPEC_N);
+      AU.specRaw[i] = band(lo, hi);
+    }
+    /* Beats come from the newest ~11 ms of the low-passed waveform rather than from the spectrum,
+       whose 43 ms window (and smoothing) only shows a kick drum a frame or two after it lands.
+       A beat is bass energy jumping well above its recent average. */
+    AU.kana.getFloatTimeDomainData(AU.kdata);
+    const kd = AU.kdata, nk = Math.min(kd.length, Math.round(AU.ctx.sampleRate * 0.02));
+    let e = 0; for(let i = kd.length - nk; i < kd.length; i++) e += kd[i]*kd[i];
+    const k = Math.sqrt(e / nk);
     AU.since += dt;
-    AU.avg += (rb - AU.avg) * (1 - Math.exp(-dt*1.6));
-    if(rb > AU.avg*1.18 + 0.03 && rb - AU.prev > 0.03 && AU.since > 0.2){ AU.beat = 1; AU.mom += FOLLOW[S.follow].push; AU.since = 0; }
+    if(k > AU.kAvg*2.0 + 0.004 && k > AU.kPrev*1.3 && AU.since > 0.2){
+      AU.beat = 1; AU.hit = 1; AU.beatN++; AU.mom += FOLLOW[S.follow].push; AU.since = 0;
+    }
+    AU.kAvg += (k - AU.kAvg) * (1 - Math.exp(-dt*1.6));
+    AU.kPrev = Math.max(k, AU.kPrev * Math.exp(-dt*5));   /* a kick's own wobble does not count again */
     AU.prev = rb; AU.raw = [rb, rm, rh];
   }
   const follow = (cur, raw, floor, gain) => { const v = Math.min(Math.max((raw - floor) * gain * S.sens, 0), 1);
     return cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5))); };
   AU.bass = follow(AU.bass, rb, 0.18, 1.7); AU.mid = follow(AU.mid, rm, 0.05, 1.9); AU.high = follow(AU.high, rh, 0.02, 2.6);
   AU.level = 0.5*AU.bass + 0.3*AU.mid + 0.2*AU.high;
+  /* each band against its own recent peak, so quiet highs light up as readily as loud bass */
+  for(let i = 0; i < SPEC_N; i++){
+    const r = on ? AU.specRaw[i] : 0;
+    AU.specPk[i] = Math.max(r, AU.specPk[i] * Math.exp(-dt*0.25), 0.12);
+    const v = Math.pow(Math.min(r / AU.specPk[i], 1), 3);
+    AU.spec[i] += (v - AU.spec[i]) * (1 - Math.exp(-dt * (v > AU.spec[i] ? 40 : 7)));
+  }
   AU.beat *= Math.exp(-dt*5);
+  AU.hit *= Math.exp(-dt*9);
   const live = AU.src !== 'off', R = S.react;
   const F = FOLLOW[S.follow], ease = (cur, v, up, down) => cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? up : down)));
   AU.sBass = ease(AU.sBass, AU.bass, F.up, F.down); AU.sMid = ease(AU.sMid, AU.mid, F.up, F.down);
   AU.sLevel = ease(AU.sLevel, AU.level, F.up, F.down); AU.bLevel = ease(AU.bLevel, AU.level, F.bUp, F.bDown);
+  AU.histAcc += dt;
+  while(AU.histAcc >= 1 / HIST_HZ){
+    AU.histAcc -= 1 / HIST_HZ; AU.histAt = (AU.histAt + 1) % HIST_LEN;
+    const o = AU.histAt * 3; AU.hist[o] = AU.bLevel; AU.hist[o+1] = AU.sBass; AU.hist[o+2] = AU.hit;
+  }
   fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass : 1;
   fx.gain = live && R.bright ? 0.3 + 1.0*AU.bLevel + F.flash*AU.beat : 1;
   fx.angle = live && R.angle ? 0.6 + 1.0*AU.sMid : 1;
