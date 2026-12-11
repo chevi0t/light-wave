@@ -4,7 +4,7 @@
    Loaded after ui.js: it reuses the controls' own wiring to apply a snapshot. */
 
 /* the settings a favourite holds: everything shown in the dock except sound input, volume and play/pause */
-const FAV_KEYS = ['modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
+const FAV_KEYS = ['modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'reactStyle', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
   'angle', 'arms', 'faces', 'rows', 'color', 'hue', 'sat', 'depth', 'shape', 'bowlDepth', 'bowlShape'];
 const FAV_STORE = 'light-wave.favs';
 const FAV_DEFAULT = JSON.parse(JSON.stringify(snapshot()));   /* the start-up settings, so a link only carries what differs */
@@ -43,6 +43,7 @@ function applySnapshot(o){
   }
   $('#colorbox').classList.toggle('off', S.color !== 'single');
   angleOut.textContent = FMT.angle(S.angle);
+  syncReactDesc();
   applyShape();                                   /* rebuilds the room and lamps, also for depth and the bowl sliders */
   applyMix();
   applyAuto();

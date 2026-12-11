@@ -23,6 +23,7 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     if(group.dataset.key === 'color') $('#colorbox').classList.toggle('off', S.color !== 'single');
     if(group.dataset.key === 'colorDrift' && S.colorDrift === 'on' && S.color !== 'single') selectColorMode('single');
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
+    if(group.dataset.key === 'reactStyle') syncReactDesc();
   });
 });
 /* box / cylinder / bowl: the walls, the lamps and the wording of the column slider change together */
@@ -120,6 +121,15 @@ $('#react').addEventListener('click', e => {
   const b = e.target.closest('button'); if(!b) return;
   const k = b.dataset.react; S.react[k] = !S.react[k]; b.setAttribute('aria-pressed', String(S.react[k]));
 });
+const REACT_DESC = {
+  whole:'すべての灯具が同じように反応します（下の「音で動かす項目」の組み合わせ）。',
+  flash:'拍ごとに灯具の3分の1ほどを毎回違う組み合わせで閃かせ、残りは暗く抑えます。明るさはこのパターンが決めます。',
+  travel:'音を入口から奥へ（ボウルは底から縁へ）少しずつ遅らせて伝えます。拍が光の帯と振れの波になって約1.2秒で奥まで走ります。',
+  spectrum:'周波数を奥行きに並べます。入口（ボウルは底）が低音、奥が高音で、その帯域が鳴っている場所だけが光ります。明るさはこのパターンが決めます。',
+  step:'首振りを拍のときだけ素早く一歩ずつ進めます。拍のない間はほとんど止まります。「拍→速度」の代わりに働きます。'
+};
+function syncReactDesc(){ $('#rdesc').textContent = REACT_DESC[S.reactStyle]; }
+syncReactDesc();
 const playBtn = $('#play');
 function setPlaying(on){ S.playing = on; if(AU.ctx){ if(on) AU.ctx.resume(); else AU.ctx.suspend(); } playBtn.textContent = on ? '停止' : '再生'; playBtn.setAttribute('aria-label', on ? '一時停止' : '再生'); }
 playBtn.addEventListener('click', () => setPlaying(!S.playing));

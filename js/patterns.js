@@ -144,6 +144,33 @@ function evalMode(mode, f, ph, k, A, arms){
   }
   if(S.shape === 'bowl') ev.dz += BOWL_LIFT * Math.hypot(ev.dx, ev.dy);   /* bowl: every beam tilts up out of it */
 }
+/* Sound reaction styles (S.reactStyle): how the sound is shared out among the fixtures.
+   whole  全体      every lamp follows the same values (fx, set in audio.js)
+   flash  拍で閃光  on each beat a different random third of the lamps flashes; the rest stay dim
+   travel 奥へ伝わる the room repeats the sound with a delay that grows toward the back (bowl: toward
+                    the rim), so each beat runs through it as a band of light and a swell of swing
+   spectrum 帯域マップ the spectrum laid along the depth: bass at the entrance (bowl: bottom), highs at the back
+   step   拍で刻む  the heads move only on the beats, in quick steps (frame.js)
+   Each sets rx.gain (brightness) and rx.amp (swing) for one fixture. Only while a sound source is on. */
+const TRAVEL_S = 1.2;                /* seconds a beat takes from the entrance to the back */
+const rx = {gain:1, amp:1};
+const fract = v => v - Math.floor(v);
+function depthFrac(f){ return Math.min(Math.max(f.z / (S.shape === 'bowl' ? S.bowlDepth : DEPTH), 0), 1); }
+function reactAt(f, style){
+  rx.gain = fx.gain; rx.amp = fx.amp;
+  if(style === 'flash'){
+    const pick = fract(f.rnd*7.13 + AU.beatN*0.618) < 0.34;
+    rx.gain = 0.12 + 0.35*AU.bLevel + (pick ? 2.6*AU.hit : 0);
+  } else if(style === 'travel'){
+    const d = depthFrac(f) * TRAVEL_S;
+    if(S.react.bright) rx.gain = 0.1 + 0.4*histAgo(d, 0) + 2.4*histAgo(d, 2);
+    if(S.react.amp) rx.amp = 0.4 + 1.1*histAgo(d, 1);
+  } else if(style === 'spectrum'){
+    const u = depthFrac(f) * (SPEC_N - 1), i = Math.min(Math.floor(u), SPEC_N - 2), w = u - i;
+    const v = AU.spec[i]*(1 - w) + AU.spec[i+1]*w;
+    rx.gain = 0.04 + 1.7*v;
+  }
+}
 let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
 /* Automatic transitions: every S.autoInt seconds the room moves on to the next pattern. The change is
    not a cut: for AUTO_FADE seconds the fixtures are shared out like "灯具を分担", and the share given
@@ -152,16 +179,19 @@ let autoT = 0;                       /* clock for the slow beam-angle drift, in 
 const AUTO_FADE = 10;
 const AUTO = {cur:'helix', next:null, t:0, w:0};
 function computeBeams(ph){
-  const k = TAU / S.lambda, A = S.amp * fx.amp, arms = S.arms, modes = S.modes, nm = modes.length;
+  const k = TAU / S.lambda, arms = S.arms, modes = S.modes, nm = modes.length;
+  const style = AU.src !== 'off' ? S.reactStyle : 'whole';
   const split = S.mix === 'split' && nm > 1, auto = S.auto === 'on';
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
     : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
-    : Math.pow(12 / colCount, 0.8)) * fx.gain;
+    : Math.pow(12 / colCount, 0.8));
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
     let dx, dy, dz, I, a;
+    reactAt(f, style);
+    const A = S.amp * rx.amp;
     if(auto){
       evalMode(AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur, f, ph, k, A, arms);
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
@@ -180,7 +210,7 @@ function computeBeams(ph){
       const ll = Math.hypot(lx, ly, lz), c = ll > 6 ? 6/ll : 1;   /* keep the head within about 80 degrees of tilt */
       dx = nx + lx*c; dy = ny + ly*c; dz = lz*c; a /= nm;
     }
-    I *= power;
+    I *= power * rx.gain;
     pickColor(a, f);
     writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I);
   }
