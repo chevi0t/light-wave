@@ -63,6 +63,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--beam);outline-o
 .audio::-webkit-scrollbar{display:none}
 @media (min-width:900px){.audio{flex-wrap:wrap;margin:0;padding:0}}
 .src{flex:0 0 auto;background:transparent;border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12px;cursor:pointer;min-height:36px;white-space:nowrap}
+.src[hidden]{display:none}
 .src.main{border-color:var(--beam);color:var(--beam)}
 .src[aria-pressed="true"]{background:var(--beam);border-color:var(--beam);color:#06121c;font-weight:700}
 .astatus{margin:0;font-size:12px;color:var(--dim)}
