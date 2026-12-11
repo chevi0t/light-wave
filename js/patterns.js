@@ -17,7 +17,15 @@ function pickColor(a, f){
   if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
   else if(S.color === 'phase') hsv(a / TAU, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
   else { colTmp[0]=lightCol[0]; colTmp[1]=lightCol[1]; colTmp[2]=lightCol[2]; }
+  /* サビ: a single colour opens up into the wave's hues */
+  if(fx.excite > 0.01 && S.color === 'single'){
+    hsv(a / TAU, 0.8, 1, exTmp); const w = 0.75*fx.excite;
+    for(let i = 0; i < 3; i++) colTmp[i] += (exTmp[i] - colTmp[i]) * w;
+  }
+  /* 声→色: while someone sings, the light warms toward amber */
+  if(fx.vocal > 0.01){ const w = 0.65*fx.vocal; colTmp[0] += (1.25 - colTmp[0])*w; colTmp[1] += (0.72 - colTmp[1])*w; colTmp[2] += (0.38 - colTmp[2])*w; }
 }
+const exTmp = [0,0,0];
 const amb = [0,0,0];
 function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
