@@ -1,5 +1,5 @@
 'use strict';
-/* Sound input: capture of playing audio or synthesized samples, reduced to band levels and beats. */
+/* Sound input: capture of playing audio, the microphone, or synthesized samples, reduced to band levels and beats. */
 
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
@@ -97,6 +97,10 @@ function startSong(key){
     while(next < c.currentTime + 0.12){ song.step(bus, step++, next, d); next += d; }
   }, 25);
 }
+/* Phones and tablets: their browsers share no audio with the screen (iOS Safari) or cannot share the screen at all
+   (Android), so the microphone stands in for capture there. iPadOS reports itself as a Mac with touch. */
+const MOBILE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+  || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 const statusEl = $('#astatus');
 function say(msg){ statusEl.textContent = msg; statusEl.hidden = !msg; }
 function captureError(e){
@@ -104,14 +108,23 @@ function captureError(e){
   switch(n){
     case 'insecure': return '安全な接続（https または localhost）で開いたページでしか音を取り込めません。'
       + 'ファイルをサーバーで配信する場合は http://localhost か https のアドレスで開いてください。';
-    case 'unsupported': return 'このブラウザーは再生中の音の取り込みに対応していません。PC版の Chrome か Edge でお試しください。';
-    case 'noaudio': return '音声が共有されませんでした。共有ダイアログで「Chrome タブ」から音の出ているタブを選び、'
-      + '「タブの音声も共有する」をオンにしてください（Mac ではウィンドウや画面全体を選ぶと音声は共有できません）。';
+    case 'unsupported': return MOBILE
+      ? 'スマホ・タブレットのブラウザーは再生中の音を取り込めません。「マイクで拾う」を使ってください。'
+      : 'このブラウザーは再生中の音の取り込みに対応していません。PC版の Chrome か Edge でお試しいただくか、「マイクで拾う」を使ってください。';
+    case 'noaudio': return MOBILE
+      ? 'スマホ・タブレットの画面共有には音声が含まれません（iPhone・iPad の Safari の仕様です）。「マイクで拾う」を使ってください。'
+      : '音声が共有されませんでした。共有ダイアログで「Chrome タブ」から音の出ているタブを選び、'
+      + '「タブの音声も共有する」をオンにしてください（Mac ではウィンドウや画面全体を選ぶと音声は共有できません）。'
+      + 'Safari と Firefox は画面共有で音声を渡せないため、「マイクで拾う」を使ってください。';
+    case 'nomic': return 'このブラウザーではマイクを使えません。';
     case 'noctx': return 'このブラウザーでは音声機能が使えません。';
-    case 'NotAllowedError': return '共有が許可されませんでした。ダイアログでキャンセルした場合はもう一度お試しください。'
+    case 'NotAllowedError': if(e.mic) return 'マイクの使用が許可されませんでした。アドレスバーの「ぁあ」やサイト設定でマイクを許可して、もう一度お試しください。'
+      + 'iPhone では「設定」→「アプリ」→「Safari」→「マイク」も確かめてください。';
+      return '共有が許可されませんでした。ダイアログでキャンセルした場合はもう一度お試しください。'
       + 'Claude 上のプレビューなど、埋め込まれたページでは共有自体が禁止されていることがあります。'
       + 'Mac で画面収録の許可がない場合は、システム設定の「プライバシーとセキュリティ」→「画面とシステムオーディオ収録」でブラウザーを許可してください。';
     case 'NotFoundError': case 'NotReadableError': case 'AbortError':
+      if(e.mic) return 'マイクを開始できませんでした（' + n + '）。通話中のアプリなど、他にマイクを使っているものがないか確かめてください。';
       return '共有を開始できませんでした（' + n + '）。他のアプリが画面を収録していないか確かめて、もう一度お試しください。';
     default: return '音の取り込みに失敗しました（' + (e && (e.name + ': ' + e.message)) + '）。';
   }
@@ -137,6 +150,19 @@ async function setSource(key){
         AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only, never played back */
         st.getTracks().forEach(t => t.addEventListener('ended', () => { if(AU.stream === st) setSource('off'); }));
         say('取り込み中：共有したタブ・画面の音に反応しています。音が出ていないとメーターは動きません。');
+      } else if(key === 'mic'){
+        if(!window.isSecureContext) throw new Error('insecure');
+        if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
+        let st;
+        /* processing meant for voice calls would cancel or flatten the music, so it is turned off */
+        try{ st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}}); }
+        catch(err){ err.mic = true; throw err; }
+        if(seq !== srcSeq){ st.getTracks().forEach(t => t.stop()); return; }
+        if(AU.ctx.state !== 'running' && S.playing) await AU.ctx.resume();
+        AU.stream = st; AU.node = AU.ctx.createMediaStreamSource(st); AU.node.connect(AU.ana);    /* analysed only: playing it back would howl */
+        st.getTracks().forEach(t => t.addEventListener('ended', () => { if(AU.stream === st) setSource('off'); }));
+        say('マイクで拾っています：周りで鳴っている音に反応します。スピーカーの近くに置くと反応しやすくなります。'
+          + (MOBILE ? 'マイクを使っている間は、同じ端末で再生している音楽が止まったり小さくなったりすることがあります。' : ''));
       } else {
         startSong(key);
         say('合成サンプル「' + SONGS[key].name + '」を再生中（' + SONGS[key].bpm + ' BPM）。この場で生成している音です。');
@@ -150,6 +176,11 @@ async function setSource(key){
   AU.src = key;
   $('#meter').hidden = key === 'off';
   document.querySelectorAll('[data-src]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === key)));
+}
+/* on phones and tablets the microphone is the main way in, and capture would only end in an explanation */
+if(MOBILE){
+  const cap = document.querySelector('[data-src="capture"]'), mic = document.querySelector('[data-src="mic"]');
+  if(cap && mic){ cap.hidden = true; mic.classList.add('main'); }
 }
 const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk')};
 function analyse(dt){
