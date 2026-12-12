@@ -36,6 +36,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--beam);outline-o
 .meter[hidden]{display:none}
 .meter span{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;height:52px;width:14px}
 .meter i{display:block;width:6px;height:2px;background:var(--beam);border-radius:2px}
+.meter{flex-wrap:wrap;justify-content:flex-end;max-width:200px}
+.meter .bpm{flex-basis:100%;margin:2px 0 0;text-align:right;font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--dim)}
+.meter .bpm.lock{color:var(--lamp)}
 .meter .vox i{background:#ffb27a}
 .meter .ex{width:22px}
 .meter .ex b{background:#ff7ad1}

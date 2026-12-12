@@ -201,7 +201,7 @@ if(MOBILE){
   const cap = document.querySelector('[data-src="capture"]'), mic = document.querySelector('[data-src="mic"]');
   if(cap && mic){ cap.hidden = true; mic.classList.add('main'); }
 }
-const mEl = {b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk'), v:$('#mv'), x:$('#mx')};
+const mEl = {bpm:$('#mbpm'), b:$('#mb'), m:$('#mm'), h:$('#mh'), k:$('#mk'), v:$('#mv'), x:$('#mx')};
 /* 帯域マップ: SPEC_N bands spaced evenly in pitch from 40 Hz to 12 kHz */
 const SPEC_N = 16, SPEC_LO = 40, SPEC_HI = 12000;
 AU.spec = new Float32Array(SPEC_N); AU.specRaw = new Float32Array(SPEC_N);
@@ -403,6 +403,13 @@ function analyse(dt){
   fx.excite = live && S.chorus === 'on' ? AU.excite : 0;
   fx.gain *= 1 + 0.6*fx.excite; fx.amp *= 1 + 0.25*fx.excite;
   if(live){
+    /* the beat tracker's state: its tempo, and whether the beats follow it (追従) or only strong hits count */
+    if((BT.ui = (BT.ui || 0) + dt) > 0.25){
+      BT.ui = 0;
+      const locked = BT.conf > 0.3 && BT.lock > 0.5, steady = BT.conf > 0.3;
+      mEl.bpm.textContent = (steady ? Math.round(60 / BT.period) + ' BPM ' : '— BPM ') + (locked ? '追従中' : steady ? '合わせ中' : 'テンポ不明');
+      mEl.bpm.classList.toggle('lock', locked);
+    }
     mEl.v.style.height = (2 + 46*AU.vocal) + 'px'; mEl.x.style.opacity = 0.15 + 0.85*AU.excite;
     mEl.b.style.height = (2 + 46*AU.bass) + 'px'; mEl.m.style.height = (2 + 46*AU.mid) + 'px'; mEl.h.style.height = (2 + 46*AU.high) + 'px';
     mEl.k.style.opacity = 0.15 + 0.85*AU.beat;
