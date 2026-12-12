@@ -130,6 +130,10 @@ const REACT_DESC = {
 };
 function syncReactDesc(){ $('#rdesc').textContent = REACT_DESC[S.reactStyle]; }
 syncReactDesc();
+/* tap along: the button, or T on a keyboard (not while typing a name) */
+$('#tap').addEventListener('pointerdown', e => { e.preventDefault(); tapBeat(); });
+$('#tap').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tapBeat(); } });
+document.addEventListener('keydown', e => { if((e.key === 't' || e.key === 'T') && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) tapBeat(); });
 const playBtn = $('#play');
 function setPlaying(on){ S.playing = on; if(AU.ctx){ if(on) AU.ctx.resume(); else AU.ctx.suspend(); } playBtn.textContent = on ? '停止' : '再生'; playBtn.setAttribute('aria-label', on ? '一時停止' : '再生'); }
 playBtn.addEventListener('click', () => setPlaying(!S.playing));

@@ -3,7 +3,7 @@
 
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
-            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0, rPk:2, agc:null,
+            sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, agc:null,
             beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
@@ -20,17 +20,11 @@ function ensureCtx(){
     const C = window.AudioContext || window.webkitAudioContext;
     if(!C) throw new Error('noctx');
     const c = AU.ctx = new C();
-    /* every source goes into inp, which feeds two analysers: the spectrum (levels and bands) and,
-       through a low-pass, a short look at the raw bass waveform for the beats. The spectrum needs a
-       long window that lags the music by tens of milliseconds; the waveform is read as it arrives. */
+    /* every source goes into inp, which feeds the spectrum analyser (levels, bands, beats, voice) */
     AU.inp = c.createGain();
     AU.ana = c.createAnalyser(); AU.ana.fftSize = 2048; AU.ana.smoothingTimeConstant = 0.2; AU.ana.minDecibels = -100; AU.ana.maxDecibels = -10;   /* wide, so a loud microphone does not clip */
     AU.data = new Uint8Array(AU.ana.frequencyBinCount);
-    /* two low-passes in a row at 100 Hz: the kick drum's body passes, voices and bass-line harmonics mostly do not */
-    const lp = c.createBiquadFilter(), lp2 = c.createBiquadFilter();
-    lp.type = lp2.type = 'lowpass'; lp.frequency.value = lp2.frequency.value = 100; lp.Q.value = lp2.Q.value = 0.7;
-    AU.kana = c.createAnalyser(); AU.kana.fftSize = 1024; AU.kdata = new Float32Array(AU.kana.fftSize);
-    AU.inp.connect(AU.ana); AU.inp.connect(lp); lp.connect(lp2); lp2.connect(AU.kana);
+    AU.inp.connect(AU.ana);
     /* left minus right: what is not in the centre. A singer is usually mixed in the centre, so with
        stereo capture the voice band is compared with this. A mono microphone gives left = right. */
     AU.inp.channelCount = 2; AU.inp.channelCountMode = 'explicit'; AU.inp.channelInterpretation = 'speakers';
@@ -151,6 +145,7 @@ function captureError(e){
 let srcSeq = 0;
 async function setSource(key){
   const seq = ++srcSeq;
+  resetBeat();
   stopSound(); AU.src = 'off'; say('');
   if(key !== 'off'){
     try{
@@ -227,80 +222,165 @@ function histAgo(sec, j){
   const a = ((AU.histAt - i) % HIST_LEN + HIST_LEN) % HIST_LEN, b = (a - 1 + HIST_LEN) % HIST_LEN;
   return AU.hist[a*3 + j] * (1 - w) + AU.hist[b*3 + j] * w;
 }
-/* Beat tracking. Raw onsets alone come irregularly: a bass note or a tom between the kicks
-   counts too, and a soft kick is missed. So the onsets only teach a steady clock:
-   1. the onset strength (rise of the bass energy) is kept for the last ENV_LEN / ENV_HZ seconds;
-   2. every half second its autocorrelation gives the tempo (75-190 BPM, leaning to about 120);
-   3. with a clear tempo, onsets off its grid are ignored, and once the onsets keep landing on the
-      grid the next beat is shown a little before it is due (S.beatLead).
-   Without a clear tempo only strong hits count. */
-const ENV_HZ = 60, ENV_LEN = 480;
-const BT = {env:new Float32Array(ENV_LEN), at:0, acc:0, lnPrev:0, acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0, last:-9, armed:false, pred:0, str:1.5, moved:false};
+/* Beat tracking, after the usual real-time method (onset function, tempo from its periodicity,
+   and a cumulative score that predicts the next beat):
+   1. Onset strength: how much the spectrum (30 Hz - 8 kHz, in decibels) rose since the last frame,
+      the low end counted double, minus its own local average. Every drum shows up here whatever
+      its sound, and small PC speakers that play no deep bass still show the kick's knock.
+   2. Tempo: every half second, the autocorrelation of the last 6 s of onset strength, read through
+      a comb (a beat also repeats at 2, 3 and 4 times its period) and leaning toward 120 BPM.
+   3. Cumulative score: at each moment, the onset strength plus most of the best score about one
+      beat earlier. Points that sit on a steady chain of onsets one beat apart score high.
+   4. Halfway between beats, the score is carried a beat and a half into the future and the best
+      point near one beat after the last is taken as the next beat. The light is fired S.beatLead
+      before it, the movement earlier still (moveNow).
+   While no clear pulse is found (ambient, talking, a break) only strong, isolated onsets fire. */
+const ENV_HZ = 60, ENV_LEN = 480, ODF_DELAY = 0.035;   /* the spectrum's window shows a hit about this late */
+const BT = {env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow:0, flip:0, cs:new Float32Array(ENV_LEN), at:0, acc:0, prev:null, odfAvg:0,
+            acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0,
+            lastBeat:-9, next:Infinity, predicted:false, fired:false, moved:false, mean:0, sd:0.01, since:1, hits:0, steady:false, taps:[], tapped:false, tapPeriod:0.5};
 /* A beat has two sides. The light (beatNow) changes at once. The movement (moveNow) cannot: the
    heads ease in over about MOVE_LEAD seconds, so when the next beat can be predicted the movement
    is started that much earlier still, and its swing peaks on the beat instead of after it. */
 const MOVE_LEAD = 0.12;
 function moveNow(){ AU.mom += FOLLOW[S.follow].push; AU.moveN++; AU.swingT = 1; }
 function beatNow(){ AU.beat = 1; AU.hit = 1; AU.beatN++; if(!BT.moved) moveNow(); BT.moved = false; }
+const envAgo = i => BT.env[(BT.at - i + ENV_LEN) % ENV_LEN];
+const csAgo = i => BT.cs[(BT.at - i + ENV_LEN) % ENV_LEN];
 function tempoEstimate(){
-  const N = 360, e = BT.env, at = BT.at;
-  const x = new Float32Array(N); let m = 0;
-  for(let i = 0; i < N; i++){ x[i] = e[(at - N + 1 + i + ENV_LEN) % ENV_LEN]; m += x[i]; }
+  const N = 360, x = new Float32Array(N); let m = 0;
+  for(let i = 0; i < N; i++){ x[i] = envAgo(N - 1 - i); m += x[i]; }
   m /= N; let r0 = 0;
   for(let i = 0; i < N; i++){ x[i] -= m; r0 += x[i]*x[i]; }
-  if(r0 < 1e-6){ BT.conf *= 0.5; return; }
+  if(r0 < 1e-9){ BT.conf *= 0.5; return; }
   const ac = L => { let r = 0; for(let i = L; i < N; i++) r += x[i]*x[i-L]; return r / r0; };
-  const lo = Math.floor(ENV_HZ*60/190), hi = Math.ceil(ENV_HZ*60/75), r = [];
-  for(let L = 0; L <= 2*hi + 1; L++) r.push(L >= lo ? ac(L) : 0);
+  const lo = Math.floor(ENV_HZ*60/180), hi = Math.ceil(ENV_HZ*60/70), r = new Float32Array(4*hi + 3);
+  for(let L = lo - 1; L < r.length; L++) r[L] = ac(L);
+  const rr = t => { const i = Math.round(t); return Math.max(r[i - 1], r[i], r[i + 1]); };
   let best = 0, bestS = -1;
   for(let L = lo; L <= hi; L++){
-    const bpm = ENV_HZ*60/L, prior = Math.exp(-0.5*Math.pow(Math.log2(bpm/120)/0.7, 2));
-    const sc = (r[L] + 0.5*r[2*L]) * (0.8 + 0.2*prior);       /* the true beat also repeats at twice its period */
+    const bpm = ENV_HZ*60/L, prior = Math.exp(-0.5*Math.pow(Math.log2(bpm/120)/0.8, 2));
+    const sc = (r[L] + rr(2*L)/2 + rr(3*L)/3 + rr(4*L)/4) * (0.6 + 0.4*prior);
     if(sc > bestS){ bestS = sc; best = L; }
   }
-  /* refine the lag between whole samples */
   const a = r[best-1], b = r[best], c = r[best+1], d = a - 2*b + c, off = d < 0 ? Math.max(-0.5, Math.min(0.5, 0.5*(a - c)/d)) : 0;
   const per = (best + off) / ENV_HZ;
-  BT.conf += (Math.max(r[best], 0) - BT.conf) * 0.4;
+  BT.conf += (Math.max(b, 0) - BT.conf) * 0.4;
   /* follow a tempo change, but do not jump to a double or half tempo on one reading */
   const q = per / BT.period;
-  if(BT.n < 2 || Math.abs(q - 1) < 0.12) BT.period += (per - BT.period) * (BT.n < 2 ? 1 : 0.35);
+  if(BT.tapped){   /* a tapped tempo only gets fine-tuned, within 2 % of the taps */
+    if(Math.abs(q - 1) < 0.04) BT.period = Math.min(Math.max(BT.period + (per - BT.period) * 0.1, BT.tapPeriod*0.98), BT.tapPeriod*1.02);
+    BT.n++; return;
+  }
+  if(BT.n < 2 || Math.abs(q - 1) < 0.08){ BT.period += (per - BT.period) * (BT.n < 2 ? 1 : 0.3); BT.near = 0; }
   else if(++BT.near > 3){ BT.period = per; BT.near = 0; }
-  if(Math.abs(q - 1) < 0.12) BT.near = 0;
   BT.n++;
 }
-function trackBeat(dt, k, onset, strength){
-  /* onset strength: the rise of the bass energy against its average, so kicks outweigh bass notes */
-  const o = Math.max(k - BT.lnPrev, 0) / Math.max(AU.kAvg, 1e-4); BT.lnPrev = k;
-  BT.acc += dt;
-  let pushed = false;
-  while(BT.acc >= 1/ENV_HZ){ BT.acc -= 1/ENV_HZ; BT.at = (BT.at + 1) % ENV_LEN; BT.env[BT.at] = pushed ? 0 : o; pushed = true; }
-  if(!pushed) BT.env[BT.at] = Math.max(BT.env[BT.at], o);
-  BT.acT += dt;
-  if(BT.acT >= 0.5){ BT.acT = 0; tempoEstimate(); }
-  BT.t += dt;
-  const P = BT.period, n = (BT.t - BT.last) / P, steady = BT.conf > 0.3, locked = steady && BT.lock > 0.5;
-  if(onset){
-    /* on a beat of the grid, or a strong hit halfway between (syncopated kicks of breakbeats) */
-    const onGrid = n > 0.8 && (Math.abs(n - Math.round(n)) < 0.18 || (Math.abs(2*n - Math.round(2*n)) < 0.2 && strength > 0.9*BT.str));
-    if(BT.armed && Math.abs(BT.t - BT.pred) < 0.18*P){
-      /* the kick of a beat already shown ahead of time: it only corrects the clock */
-      BT.last = BT.t; BT.armed = false; BT.lock += (1 - BT.lock)*0.2; BT.str += (strength - BT.str)*0.2;
-    } else if(steady ? (onGrid || n > 2.5 || strength > 1.6*BT.str) : strength > Math.max(1.7, 1 + 0.6*(AU.rPk - 1))){
-      /* steady pulse: hits on the grid (or much stronger than the beats so far, when the grid was on
-         the off-beat). No steady pulse (breaks, sparse or quiet music, talking): only clear hits count */
-      if(onGrid) BT.lock += (1 - BT.lock)*0.2; else if(steady) BT.lock *= 0.7;
-      BT.str += (strength - BT.str)*0.2;
-      BT.last = BT.t; BT.armed = false; beatNow();
+/* the score transition: how well a predecessor v samples back fits a beat period of tau samples */
+const csWeight = (v, tau) => Math.exp(-0.5 * Math.pow(5 * Math.log(v / tau), 2));
+function pushOdf(o){
+  BT.at = (BT.at + 1) % ENV_LEN; BT.env[BT.at] = o; BT.low[BT.at] = BT.lowNow;
+  const tau = BT.period * ENV_HZ;
+  let mx = 0;
+  for(let v = Math.round(tau/2); v <= Math.round(2*tau); v++){ const w = csWeight(v, tau) * csAgo(v); if(w > mx) mx = w; }
+  BT.cs[BT.at] = 0.1*o + 0.9*mx;
+}
+/* predict the next beat: returns its time on BT.t's clock (ODF time) */
+function predictBeat(){
+  const tau = BT.period * ENV_HZ, F = Math.round(1.5*tau);
+  const fut = new Float32Array(F + 1), get = i => i > 0 ? fut[i] : csAgo(-i);   /* i > 0: the future */
+  for(let i = 1; i <= F; i++){
+    let mx = 0;
+    for(let v = Math.round(tau/2); v <= Math.round(2*tau); v++){ const w = csWeight(v, tau) * get(i - v); if(w > mx) mx = w; }
+    fut[i] = 0.9*mx;
+  }
+  /* the expected position: one period after the last beat */
+  const exp = (BT.lastBeat + BT.period - BT.t) * ENV_HZ;
+  let bi = 1, bv = -1;
+  /* after taps, each beat may move only a little from where the taps put it, so the clock cannot slide onto the off-beat */
+  const lo = BT.tapped ? Math.max(1, Math.round(exp - tau/12)) : 1, hi = BT.tapped ? Math.min(F, Math.round(exp + tau/12)) : F;
+  for(let i = lo; i <= hi; i++){
+    const g = Math.exp(-0.5 * Math.pow((i - exp) / (tau / (BT.tapped ? 6 : 4)), 2));
+    if(fut[i]*g > bv){ bv = fut[i]*g; bi = i; }
+  }
+  return BT.t + bi / ENV_HZ;
+}
+function trackBeat(dt, odfRaw){
+  /* keep only what stands above the local average */
+  BT.odfAvg += (odfRaw - BT.odfAvg) * (1 - Math.exp(-dt*4));
+  const odf = Math.max(odfRaw - BT.odfAvg, 0);
+  BT.acc += dt; BT.t += dt; BT.since += dt;
+  while(BT.acc >= 1/ENV_HZ){ BT.acc -= 1/ENV_HZ; pushOdf(odf); }
+  BT.acT += dt; if(BT.acT >= 0.5){ BT.acT = 0; tempoEstimate(); }
+  const P = BT.period;
+  /* a running mean and spread of onset strength, for strong hits when there is no pulse */
+  BT.mean += (odf - BT.mean) * (1 - Math.exp(-dt*1.5));
+  BT.sd += (Math.abs(odf - BT.mean) - BT.sd) * (1 - Math.exp(-dt*1.5));
+  /* a pulse is taken as found above 0.15 and as lost below 0.08, so it does not flicker in between */
+  BT.steady = BT.tapped || (BT.n > 4 && (BT.steady ? BT.conf > 0.08 : BT.conf > 0.15));
+  const steady = BT.steady;
+  if(!steady){
+    BT.lock *= Math.exp(-dt);
+    if(odf > BT.mean + 5*BT.sd && odf > 0.03 && BT.since > 0.35){ BT.since = 0; beatNow(); }
+    BT.lastBeat = BT.t; BT.next = Infinity; BT.predicted = false;
+    return;
+  }
+  /* (ODF time) the beat that just passed becomes the last one; halfway on, predict the next */
+  if(BT.t >= BT.next){ BT.lastBeat = BT.next; BT.next = Infinity; BT.predicted = false; BT.fired = BT.moved = false; }
+  if(BT.t - BT.lastBeat > 2.5*P){ BT.lastBeat = BT.t - 0.5*P; BT.predicted = false; }   /* lost: start again */
+  if(!BT.predicted && BT.t >= BT.lastBeat + 0.5*P){
+    BT.next = predictBeat(); BT.predicted = true;
+    /* The score cannot tell the beat from the off-beat (both repeat at the same period). Kick and
+       snare land on the beat, hats and off-beat chords between: so compare the lows and mids at
+       the last eight predicted beats with those half a beat away, and move over if the other side
+       is clearly stronger twice in a row. */
+    if(!BT.tapped){
+      let on = 0, off = 0;
+      const lowAt = i => { i = Math.round(i); return i < 1 || i >= ENV_LEN - 2 ? 0 : Math.max(BT.low[(BT.at - i + ENV_LEN) % ENV_LEN], BT.low[(BT.at - i - 1 + ENV_LEN) % ENV_LEN], BT.low[(BT.at - i + 1 + ENV_LEN) % ENV_LEN]); };
+      const tau = P * ENV_HZ, last = (BT.t - BT.lastBeat) * ENV_HZ;
+      for(let k = 0; k < 8; k++){ on += lowAt(last + k*tau); off += lowAt(last + (k + 0.5)*tau); }
+      if(off > 1.3*on + 1e-4){ if(++BT.flip >= 2){ BT.next += P/2; BT.flip = 0; } } else BT.flip = 0;
+    }
+    /* lock: how evenly the predicted beats keep to the tempo */
+    const q = (BT.next - BT.lastBeat) / P;
+    BT.lock += ((Math.abs(q - 1) < 0.1 ? 1 : 0) - BT.lock) * 0.25;
+  }
+  const locked = BT.tapped || BT.lock > 0.5;
+  /* the sound reaches the analysis ODF_DELAY after it plays, so the beat in the room is that much earlier */
+  const due = BT.next - ODF_DELAY, lead = S.beatLead / 1000, moveLead = Math.min(lead + 0.75*MOVE_LEAD, 0.45*P);
+  if(locked && !BT.moved && BT.t >= due - moveLead){ BT.moved = true; moveNow(); }
+  if(!BT.fired && BT.t >= due - (locked ? lead : 0)){ BT.fired = true; beatNow(); }
+}
+/* Tap along: three or more taps a steady distance apart set the tempo and where the beats fall.
+   The tracker then keeps that tempo (only fine-tuning it) and follows the music's beats near the
+   tapped ones. A new sound source, or a pause of 2 s and a new run of taps, starts over. */
+function tapBeat(){
+  if(AU.src === 'off') return;
+  const t = BT.t, T = BT.taps;
+  if(T.length && t - T[T.length - 1] > 2) T.length = 0;
+  T.push(t); if(T.length > 8) T.shift();
+  if(T.length >= 3){
+    const iv = T.slice(1).map((x, i) => x - T[i]).sort((a, b) => a - b), per = iv[iv.length >> 1];
+    if(per > 60/200 && per < 60/60){
+      BT.period = BT.tapPeriod = per; BT.tapped = true; BT.lock = 1;
+      BT.lastBeat = t + ODF_DELAY; BT.next = Infinity; BT.predicted = false; BT.fired = BT.moved = true;   /* this tap is the beat just shown */
     }
   }
-  /* Locked on: show the next beat S.beatLead ms before it is due, which offsets the delay of the
-     microphone, the analysis and the screen. The kick that follows only corrects the clock; if it
-     does not come, the clock keeps the beat going and trusts itself a little less. */
-  const m = (BT.t - BT.last) / P, moveLead = Math.min(S.beatLead/1000 + 0.75*MOVE_LEAD, 0.45*P);
-  if(locked && !BT.armed && !BT.moved && m >= 1 - moveLead/P && m < 1.3){ BT.moved = true; moveNow(); }
-  if(locked && !BT.armed && m >= 1 - S.beatLead/1000/P && m < 1.3){ BT.armed = true; BT.pred = BT.last + P; beatNow(); }
-  if(BT.armed && BT.t > BT.pred + 0.18*P){ BT.last = BT.pred; BT.armed = false; BT.lock *= 0.9; }
+  beatNow();
+}
+function resetBeat(){ BT.tapped = false; BT.taps.length = 0; BT.steady = false; BT.n = 0; BT.conf = 0; BT.lock = 0; BT.env.fill(0); BT.cs.fill(0); }
+/* onset strength of this frame (see above) */
+function onsetStrength(d, hz){
+  if(!BT.prev) BT.prev = new Uint8Array(d.length);
+  /* three bands: lows (kick), mids (snare body, and what small speakers keep of the kick), highs
+     (hats, cymbals). Off-beat hats and chords live mostly up high, so the highs count least: that
+     keeps the beats on the kick and snare rather than between them. */
+  const a = Math.max(1, Math.round(30/hz)), m = Math.round(200/hz), h = Math.round(2000/hz), b = Math.min(d.length - 1, Math.round(8000/hz));
+  let lo = 0, mid = 0, hi = 0;
+  for(let i = a; i <= b; i++){ const r = d[i] - BT.prev[i]; if(r > 0){ if(i < m) lo += r; else if(i < h) mid += r; else hi += r; } }
+  BT.prev.set(d);
+  BT.lowNow = (lo / (m - a) + 0.5*mid / (h - m)) / 255;
+  return (3*lo / (m - a) + mid / (h - m) + 0.3*hi / (b - h + 1)) / 255;
 }
 /* Voice. Real separation is too heavy for a page, so this estimates how much the 250 Hz - 3.5 kHz
    band sounds like singing: its level, how much of it stands in sharp harmonic peaks (a voice, but
@@ -340,23 +420,7 @@ function analyse(dt){
       const lo = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, i / SPEC_N), hi = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, (i + 1) / SPEC_N);
       AU.specRaw[i] = band(lo, hi);
     }
-    /* Beats come from the newest ~11 ms of the low-passed waveform rather than from the spectrum,
-       whose 43 ms window (and smoothing) only shows a kick drum a frame or two after it lands.
-       A beat is bass energy jumping well above its recent average. */
-    AU.kana.getFloatTimeDomainData(AU.kdata);
-    const kd = AU.kdata, nk = Math.min(kd.length, Math.round(AU.ctx.sampleRate * 0.02));
-    let e = 0; for(let i = kd.length - nk; i < kd.length; i++) e += kd[i]*kd[i];
-    const k = Math.sqrt(e / nk);
-    AU.since += dt;
-    /* an onset: bass energy jumping well above its recent average. How far it must jump adapts:
-       about half as high as the recent strongest jumps, so a dense, loud mix still gives onsets */
-    const ratio = k / Math.max(AU.kAvg, 1e-5);
-    AU.rPk = Math.max(Math.min(ratio, 4), 1.3 + (AU.rPk - 1.3) * Math.exp(-dt*0.35));
-    const onset = ratio > Math.max(1.25, 1 + 0.55*(AU.rPk - 1)) && k > AU.kPrev*1.08 && k > 0.0005 && AU.since > 0.25;
-    if(onset) AU.since = 0;
-    AU.kAvg += (k - AU.kAvg) * (1 - Math.exp(-dt*1.6));
-    AU.kPrev = Math.max(k, AU.kPrev * Math.exp(-dt*5));   /* a kick's own wobble does not count again */
-    trackBeat(dt, k, onset, ratio);
+    trackBeat(dt, onsetStrength(d, hz));
     AU.prev = rb; AU.raw = [rb, rm, rh];
     voiceRaw = voice(d, hz);
   }
@@ -406,8 +470,8 @@ function analyse(dt){
     /* the beat tracker's state: its tempo, and whether the beats follow it (追従) or only strong hits count */
     if((BT.ui = (BT.ui || 0) + dt) > 0.25){
       BT.ui = 0;
-      const locked = BT.conf > 0.3 && BT.lock > 0.5, steady = BT.conf > 0.3;
-      mEl.bpm.textContent = (steady ? Math.round(60 / BT.period) + ' BPM ' : '— BPM ') + (locked ? '追従中' : steady ? '合わせ中' : 'テンポ不明');
+      const steady = BT.steady, locked = steady && (BT.tapped || BT.lock > 0.5);
+      mEl.bpm.textContent = (steady ? Math.round(60 / BT.period) + ' BPM ' : '— BPM ') + (BT.tapped ? 'タップ' : locked ? '追従中' : steady ? '合わせ中' : 'テンポ不明');
       mEl.bpm.classList.toggle('lock', locked);
     }
     mEl.v.style.height = (2 + 46*AU.vocal) + 'px'; mEl.x.style.opacity = 0.15 + 0.85*AU.excite;
