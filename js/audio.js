@@ -4,7 +4,7 @@
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
             sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, agc:null,
-            beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
+            beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, lvF:0, lvRef:0, fade:1, pres:0, hushT:0, hushed:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
    limited by motors, and falls back more slowly.
@@ -145,7 +145,7 @@ function captureError(e){
 let srcSeq = 0;
 async function setSource(key){
   const seq = ++srcSeq;
-  resetBeat();
+  resetBeat(); AU.lvRef = 0;
   stopSound(); AU.src = 'off'; say('');
   if(key !== 'off'){
     try{
@@ -207,7 +207,7 @@ AU.spec = new Float32Array(SPEC_N); AU.specRaw = new Float32Array(SPEC_N);
    The analyser's values are in decibels, so the range is in decibels too (at least AGC_SPAN). */
 const AGC_SPAN = 0.09, AGC_GATE = 0.12;   /* about 8 dB; below about -89 dB counts as silence */
 function agcBand(){ return {lo:0, hi:0}; }
-AU.agc = Array.from({length:4 + SPEC_N}, agcBand);   /* low, mid, high, the 16 bands, voice */
+AU.agc = Array.from({length:3 + SPEC_N}, agcBand);   /* low, mid, high, the 16 bands */
 function agc(t, raw, dt){
   t.lo += (raw - t.lo) * (1 - Math.exp(-dt * (raw < t.lo ? 4 : 0.35)));
   t.hi = raw > t.hi ? raw : t.hi + (raw - t.hi) * (1 - Math.exp(-dt * 0.2));
@@ -236,7 +236,7 @@ function histAgo(sec, j){
       before it, the movement earlier still (moveNow).
    While no clear pulse is found (ambient, talking, a break) only strong, isolated onsets fire. */
 const ENV_HZ = 60, ENV_LEN = 480, ODF_DELAY = 0.035;   /* the spectrum's window shows a hit about this late */
-const BT = {env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow:0, flip:0, cs:new Float32Array(ENV_LEN), at:0, acc:0, prev:null, odfAvg:0,
+const BT = {actS:0, actL:0, env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow:0, flip:0, cs:new Float32Array(ENV_LEN), at:0, acc:0, prev:null, odfAvg:0,
             acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0,
             lastBeat:-9, next:Infinity, predicted:false, fired:false, moved:false, mean:0, sd:0.01, since:1, hits:0, steady:false, taps:[], tapped:false, tapPeriod:0.5};
 /* A beat has two sides. The light (beatNow) changes at once. The movement (moveNow) cannot: the
@@ -244,7 +244,7 @@ const BT = {env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow
    is started that much earlier still, and its swing peaks on the beat instead of after it. */
 const MOVE_LEAD = 0.12;
 function moveNow(){ AU.mom += FOLLOW[S.follow].push; AU.moveN++; AU.swingT = 1; }
-function beatNow(){ AU.beat = 1; AU.hit = 1; AU.beatN++; if(!BT.moved) moveNow(); BT.moved = false; }
+function beatNow(){ AU.beat = AU.hit = 0.25 + 0.75*AU.pres; AU.beatN++;   /* weaker as a song fades out */ if(!BT.moved) moveNow(); BT.moved = false; }
 const envAgo = i => BT.env[(BT.at - i + ENV_LEN) % ENV_LEN];
 const csAgo = i => BT.cs[(BT.at - i + ENV_LEN) % ENV_LEN];
 function tempoEstimate(){
@@ -318,10 +318,15 @@ function trackBeat(dt, odfRaw){
   BT.sd += (Math.abs(odf - BT.mean) - BT.sd) * (1 - Math.exp(-dt*1.5));
   /* a pulse is taken as found above 0.15 and as lost below 0.08, so it does not flicker in between */
   BT.steady = BT.tapped || (BT.n > 4 && (BT.steady ? BT.conf > 0.08 : BT.conf > 0.15));
+  /* Onsets lately against onsets over the last several seconds: when the drums stop (a held last
+     chord, a break with no beat) the beats stop too, instead of the clock ticking on by itself. */
+  BT.actS += (odf - BT.actS) * (1 - Math.exp(-dt / 0.8));
+  BT.actL += (odf - BT.actL) * (1 - Math.exp(-dt / 8));
+  const hush = AU.fade > 0.6 || BT.actS < 0.2*BT.actL;   /* the song is ending (see 曲の終わり): no beats */
   const steady = BT.steady;
   if(!steady){
     BT.lock *= Math.exp(-dt);
-    if(odf > BT.mean + 5*BT.sd && odf > 0.03 && BT.since > 0.35){ BT.since = 0; beatNow(); }
+    if(!hush && odf > BT.mean + 5*BT.sd && odf > 0.03 && BT.since > 0.35){ BT.since = 0; beatNow(); }
     BT.lastBeat = BT.t; BT.next = Infinity; BT.predicted = false;
     return;
   }
@@ -348,8 +353,8 @@ function trackBeat(dt, odfRaw){
   const locked = BT.tapped || BT.lock > 0.5;
   /* the sound reaches the analysis ODF_DELAY after it plays, so the beat in the room is that much earlier */
   const due = BT.next - ODF_DELAY, lead = S.beatLead / 1000, moveLead = Math.min(lead + 0.75*MOVE_LEAD, 0.45*P);
-  if(locked && !BT.moved && BT.t >= due - moveLead){ BT.moved = true; moveNow(); }
-  if(!BT.fired && BT.t >= due - (locked ? lead : 0)){ BT.fired = true; beatNow(); }
+  if(locked && !BT.moved && BT.t >= due - moveLead){ BT.moved = true; if(!hush) moveNow(); }
+  if(!BT.fired && BT.t >= due - (locked ? lead : 0)){ BT.fired = true; if(!hush) beatNow(); }
 }
 /* Tap along: three or more taps a steady distance apart set the tempo and where the beats fall.
    The tracker then keeps that tempo (only fine-tuning it) and follows the music's beats near the
@@ -382,34 +387,62 @@ function onsetStrength(d, hz){
   BT.lowNow = (lo / (m - a) + 0.5*mid / (h - m)) / 255;
   return (3*lo / (m - a) + mid / (h - m) + 0.3*hi / (b - h + 1)) / 255;
 }
-/* Voice. Real separation is too heavy for a page, so this estimates how much the 250 Hz - 3.5 kHz
-   band sounds like singing: its level, how much of it stands in sharp harmonic peaks (a voice, but
-   also a guitar or a synth lead, unlike drums and noise), and, with stereo capture, how much of it
-   is in the centre of the mix. Returns [level, tonal 0..1]. */
-const VOX_LO = 250, VOX_HI = 3500;
-function voice(d, hz){
-  const a = Math.round(VOX_LO/hz), b = Math.round(VOX_HI/hz);
-  let lev = 0, peak = 0;
-  for(let i = a; i <= b; i++){
-    lev += d[i];
-    let loc = 0; for(let j = -4; j <= 4; j++) loc += d[i + j]; loc /= 9;
-    peak += Math.max(d[i] - loc, 0);
+/* Voice. Real separation is too heavy for a page, so this is a small learned guess. Each frame,
+   200 Hz - 5 kHz is read as what is in the centre of the mix (the full spectrum minus the left-right
+   difference; a microphone has no difference, so all of it counts), and described by 24 numbers:
+   the shape of its spectrum in 20 bands, how much of it stands in sharp harmonic peaks (low, middle
+   and upper third) and how much of the band is in the centre. Their average over the last ~0.25 s
+   and how much they wobble over ~0.5 s go into a weighted sum (VOX_W, VOX_B), fitted on mixes of
+   real sung and spoken voices over real recordings, and checked on songs it had not seen. It only
+   says how voice-like the sound is: no level adjustment, so a long sung passage stays up. */
+const VOX_LO = 200, VOX_HI = 5000, VOX_NB = 20;
+const VOX_W = [-0.00256,0.01662,-0.00444,-0.01611,-0.01006,-0.01126,-0.0034,0.01389,0.0161,-0.01108,-0.01039,-0.00245,0.022,-0.05033,-0.0064,-0.03409,0.00431,0.01544,0.07564,-0.00955,-0.10185,-0.16225,0.79452,7.03593,0.06952,0.10605,0.11846,-0.00779,0.02478,0.06312,-0.06969,-0.05314,0.02381,-0.02101,0.00436,-0.00425,0.02837,0.09003,0.16237,0.21031,0.09641,-0.01747,0.08705,-0.02987,0.96015,-0.21773,-1.00313,9.02794], VOX_B = -10.823;
+const VX = {hz:0, edges:null, P:null, C:null, L:null, f:new Float32Array(24), m:null, v:new Float32Array(24), z:0, init:false};
+function voice(d, hz, dt){
+  if(VX.hz !== hz){
+    VX.hz = hz; VX.edges = []; for(let k = 0; k <= VOX_NB; k++) VX.edges.push(Math.round(VOX_LO * Math.pow(VOX_HI/VOX_LO, k/VOX_NB) / hz));
+    const n = VX.edges[VOX_NB] - VX.edges[0]; VX.P = new Float32Array(n); VX.C = new Float32Array(n); VX.L = new Float32Array(n); VX.init = false;
   }
-  lev /= (b - a + 1) * 255; peak /= (b - a + 1) * 255;
-  let tonal = Math.min(Math.max((peak - 0.008) / 0.03, 0), 1);
   AU.sana.getByteFrequencyData(AU.sdata);
-  let sideLev = 0; for(let i = a; i <= b; i++) sideLev += AU.sdata[i];
-  sideLev /= (b - a + 1) * 255;
-  AU.stereo = sideLev > 0.02;                       /* a mono source leaves the side empty (-98 dB) */
-  /* centre: the voice band at least 3 dB above its side part counts, 15 dB or more fully */
-  AU.center = AU.stereo ? Math.min(Math.max(((lev - sideLev) * 90 - 3) / 12, 0), 1) : 1;
-  return [lev, tonal * AU.center];
+  const E = VX.edges, a = E[0], n = E[VOX_NB] - a, C = VX.C, L = VX.L, f = VX.f, s = AU.sdata;
+  let sumP = 0, sumC = 0, sideAvg = 0;
+  for(let i = 0; i < n; i++){
+    const p = Math.pow(10, (d[a + i]/255*90 - 100)/10), q = Math.pow(10, (s[a + i]/255*90 - 100)/10) / 4;   /* the side analyser gets L-R, twice the side signal */
+    const c = Math.max(p - q, 0.02*p); C[i] = c; L[i] = 10*Math.log10(c + 1e-11); sumP += p; sumC += c; sideAvg += s[a + i];
+  }
+  AU.stereo = sideAvg / (n * 255) > 0.02;
+  /* spectrum shape: band levels in dB, less their average */
+  let mean = 0;
+  for(let k = 0; k < VOX_NB; k++){
+    let e = 0; for(let i = E[k] - a; i < E[k + 1] - a; i++) e += C[i];
+    f[k] = 10*Math.log10(e / Math.max(E[k + 1] - E[k], 1) + 1e-11); mean += f[k];
+  }
+  mean /= VOX_NB; for(let k = 0; k < VOX_NB; k++) f[k] -= mean;
+  /* harmonic peaks: how far each bin stands above the 9 around it, in three parts of the band */
+  const t3 = Math.floor(n / 3); let p0 = 0, p1 = 0, p2 = 0;
+  for(let i = 0; i < n; i++){
+    let loc = 0; for(let j = -4; j <= 4; j++) loc += L[Math.min(Math.max(i + j, 0), n - 1)];
+    const pk = Math.max(L[i] - loc/9, 0);
+    if(i < t3) p0 += pk; else if(i < 2*t3) p1 += pk; else p2 += pk;
+  }
+  f[20] = p0 / t3; f[21] = p1 / t3; f[22] = p2 / (n - 2*t3);
+  f[23] = sumC / (sumP + 1e-12);
+  AU.center = f[23];
+  if(!VX.init){ VX.m = Float32Array.from(f); VX.v.fill(0); VX.init = true; }
+  const am = 1 - Math.exp(-dt/0.25), av = 1 - Math.exp(-dt/0.5);
+  let z = VOX_B;
+  for(let k = 0; k < 24; k++){
+    VX.m[k] += (f[k] - VX.m[k]) * am; VX.v[k] += (Math.abs(f[k] - VX.m[k]) - VX.v[k]) * av;
+    z += VOX_W[k]*VX.m[k] + VOX_W[24 + k]*VX.v[k];
+  }
+  VX.z += (z - VX.z) * (1 - Math.exp(-dt*6));
+  return Math.min(Math.max((VX.z + 0.9) / 1.8, 0), 1);
 }
-let voiceRaw = [0, 0];
+let voiceRaw = 0;
 function analyse(dt){
   const on = AU.src !== 'off' && AU.ana && S.playing;
   let rb = 0, rm = 0, rh = 0;
-  if(!on) voiceRaw = [0, 0];
+  if(!on) voiceRaw = 0;
   if(on){
     AU.ana.getByteFrequencyData(AU.data);
     const hz = AU.ctx.sampleRate / AU.ana.fftSize, d = AU.data;
@@ -422,18 +455,33 @@ function analyse(dt){
     }
     trackBeat(dt, onsetStrength(d, hz));
     AU.prev = rb; AU.raw = [rb, rm, rh];
-    voiceRaw = voice(d, hz);
+    voiceRaw = voice(d, hz, dt);
   }
   const follow = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * (v > cur ? 30 : 5)));
-  const G = AU.agc;
-  AU.bass = follow(AU.bass, agc(G[0], rb, dt)); AU.mid = follow(AU.mid, agc(G[1], rm, dt)); AU.high = follow(AU.high, agc(G[2], rh, dt));
+  /* 曲の終わり: the music's level (raw, in the analyser's decibel scale) against what it has been
+     lately (follows rises within a second, falls over half a minute). From 3 dB below, what the
+     sound does to the lights is scaled down step by step (none left at 18 dB below, or in silence),
+     so a fade-out dims the reaction with it instead of the automatic sensitivity turning the dying
+     tail up into fresh activity; it eases back over a couple of seconds. From about 12 dB below no
+     beats fire, and after 2.5 s of near silence the beat tracker starts over, ready for the next
+     song's tempo. A quieter verse dims the reaction a little, as it should. */
+  const lv = on ? 0.45*rb + 0.3*rm + 0.25*rh : 0;
+  AU.lvF += (lv - AU.lvF) * (1 - Math.exp(-dt / 0.3));
+  AU.lvRef += (AU.lvF - AU.lvRef) * (1 - Math.exp(-dt / (AU.lvF > AU.lvRef ? 1 : 30)));
+  AU.fade = !on || AU.lvF < AGC_GATE ? 1 : Math.min(Math.max(((AU.lvRef - AU.lvF) * 90 - 3) / 15, 0), 1);
+  AU.pres += ((1 - AU.fade) - AU.pres) * (1 - Math.exp(-dt * (1 - AU.fade > AU.pres ? 4 : 0.6)));
+  AU.hushT = AU.fade > 0.9 ? AU.hushT + dt : 0;
+  if(AU.hushT > 2.5 && !AU.hushed){ AU.hushed = true; if(on) resetBeat(); }
+  if(AU.fade < 0.6) AU.hushed = false;
+  const G = AU.agc, pr = AU.pres;
+  AU.bass = follow(AU.bass, agc(G[0], rb, dt)*pr); AU.mid = follow(AU.mid, agc(G[1], rm, dt)*pr); AU.high = follow(AU.high, agc(G[2], rh, dt)*pr);
   AU.level = 0.5*AU.bass + 0.3*AU.mid + 0.2*AU.high;
   /* each band against its own range, so quiet highs light up as readily as loud bass */
   for(let i = 0; i < SPEC_N; i++){
-    const v = Math.pow(agc(G[3 + i], on ? AU.specRaw[i] : 0, dt), 1.5);
+    const v = Math.pow(agc(G[3 + i], on ? AU.specRaw[i] : 0, dt), 1.5) * pr;
     AU.spec[i] += (v - AU.spec[i]) * (1 - Math.exp(-dt * (v > AU.spec[i] ? 40 : 7)));
   }
-  const vRaw = agc(G[3 + SPEC_N], voiceRaw[0], dt) * voiceRaw[1];
+  const vRaw = voiceRaw * AU.pres;
   AU.vocal = AU.vocal + (vRaw - AU.vocal) * (1 - Math.exp(-dt * (vRaw > AU.vocal ? 12 : 3)));
   AU.sVocal += (AU.vocal - AU.sVocal) * (1 - Math.exp(-dt * 2));
   /* Excitement (サビ): loudness, highs and voice over the last few seconds against the last ~40 s.
