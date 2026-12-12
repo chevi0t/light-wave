@@ -4,7 +4,7 @@
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
             sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, kana:null, kdata:null, kick:0, kAvg:0, kPrev:0, rPk:2, agc:null,
-            beatN:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
+            beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
    limited by motors, and falls back more slowly.
@@ -235,8 +235,13 @@ function histAgo(sec, j){
       grid the next beat is shown a little before it is due (S.beatLead).
    Without a clear tempo only strong hits count. */
 const ENV_HZ = 60, ENV_LEN = 480;
-const BT = {env:new Float32Array(ENV_LEN), at:0, acc:0, lnPrev:0, acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0, last:-9, armed:false, pred:0, str:1.5};
-function beatNow(){ AU.beat = 1; AU.hit = 1; AU.beatN++; AU.mom += FOLLOW[S.follow].push; }
+const BT = {env:new Float32Array(ENV_LEN), at:0, acc:0, lnPrev:0, acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0, last:-9, armed:false, pred:0, str:1.5, moved:false};
+/* A beat has two sides. The light (beatNow) changes at once. The movement (moveNow) cannot: the
+   heads ease in over about MOVE_LEAD seconds, so when the next beat can be predicted the movement
+   is started that much earlier still, and its swing peaks on the beat instead of after it. */
+const MOVE_LEAD = 0.12;
+function moveNow(){ AU.mom += FOLLOW[S.follow].push; AU.moveN++; AU.swingT = 1; }
+function beatNow(){ AU.beat = 1; AU.hit = 1; AU.beatN++; if(!BT.moved) moveNow(); BT.moved = false; }
 function tempoEstimate(){
   const N = 360, e = BT.env, at = BT.at;
   const x = new Float32Array(N); let m = 0;
@@ -292,7 +297,8 @@ function trackBeat(dt, k, onset, strength){
   /* Locked on: show the next beat S.beatLead ms before it is due, which offsets the delay of the
      microphone, the analysis and the screen. The kick that follows only corrects the clock; if it
      does not come, the clock keeps the beat going and trusts itself a little less. */
-  const m = (BT.t - BT.last) / P;
+  const m = (BT.t - BT.last) / P, moveLead = Math.min(S.beatLead/1000 + 0.75*MOVE_LEAD, 0.45*P);
+  if(locked && !BT.armed && !BT.moved && m >= 1 - moveLead/P && m < 1.3){ BT.moved = true; moveNow(); }
   if(locked && !BT.armed && m >= 1 - S.beatLead/1000/P && m < 1.3){ BT.armed = true; BT.pred = BT.last + P; beatNow(); }
   if(BT.armed && BT.t > BT.pred + 0.18*P){ BT.last = BT.pred; BT.armed = false; BT.lock *= 0.9; }
 }
@@ -376,6 +382,9 @@ function analyse(dt){
   AU.exL += (loud - AU.exL) * (1 - Math.exp(-dt / Math.min(AU.exL > loud ? 40 : 25, 1 + AU.exT)));
   const ex = on ? Math.min(Math.max((AU.exS - AU.exL - 0.025) / 0.05, 0), 1) : 0;
   AU.excite += (ex - AU.excite) * (1 - Math.exp(-dt * (ex > AU.excite ? 0.8 : 0.35)));
+  /* the swing of a beat: rises over MOVE_LEAD after moveNow, then settles */
+  AU.swing += (AU.swingT - AU.swing) * (1 - Math.exp(-dt / (MOVE_LEAD * 0.45)));
+  AU.swingT *= Math.exp(-dt / MOVE_LEAD * 0.9);
   AU.beat *= Math.exp(-dt*5);
   AU.hit *= Math.exp(-dt*9);
   const live = AU.src !== 'off', R = S.react;
@@ -387,7 +396,7 @@ function analyse(dt){
     AU.histAcc -= 1 / HIST_HZ; AU.histAt = (AU.histAt + 1) % HIST_LEN;
     const o = AU.histAt * 3; AU.hist[o] = AU.bLevel; AU.hist[o+1] = AU.sBass; AU.hist[o+2] = AU.hit;
   }
-  fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass : 1;
+  fx.amp = live && R.amp ? 0.4 + 1.1*AU.sBass + 0.3*AU.swing : 1;
   fx.gain = live && R.bright ? 0.3 + 1.0*AU.bLevel + F.flash*AU.beat : 1;
   fx.angle = live && R.angle ? 0.6 + 1.0*AU.sMid : 1;
   fx.vocal = live && R.vocal ? AU.sVocal : 0;

@@ -15,8 +15,8 @@ function advance(now){
     if(live && S.reactStyle === 'step'){
       /* 拍で刻む: each beat sets the next stop a step ahead and the heads snap there; between beats
          they creep on slowly, so a quiet passage does not freeze the room */
-      if(stepGoal === null){ stepGoal = ph; stepBeat = AU.beatN; }
-      if(AU.beatN !== stepBeat){ stepGoal += STEP_RAD * S.speed * (0.8 + 0.6*AU.sLevel); stepBeat = AU.beatN; }
+      if(stepGoal === null){ stepGoal = ph; stepBeat = AU.moveN; }
+      if(AU.moveN !== stepBeat){ stepGoal += STEP_RAD * S.speed * (0.8 + 0.6*AU.sLevel); stepBeat = AU.moveN; }
       stepGoal += dt * S.speed * TAU * 0.2 * 0.12;
       ph += (stepGoal - ph) * (1 - Math.exp(-dt*STEP_RATE));
     } else {
