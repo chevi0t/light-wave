@@ -21,6 +21,16 @@
     <p id="count"></p>
   </header>
   <p class="hint">ドラッグで回転<br>ピンチ／ホイールで拡大</p>
+  <div class="favs" role="group" aria-labelledby="fav-h">
+    <div class="favbar"><span id="fav-h">お気に入り</span>
+      <button type="button" class="src" id="fav-save" aria-expanded="false" aria-controls="fav-form">今の設定を保存</button>
+      <button type="button" class="src" id="fav-share">共有リンク</button></div>
+    <form class="favform" id="fav-form" hidden><input type="text" id="fav-name" maxlength="40" aria-label="お気に入りの名前" autocomplete="off" enterkeyhint="done">
+      <button type="submit" class="src main">保存</button><button type="button" class="src" id="fav-cancel">やめる</button></form>
+    <ul class="favlist" id="fav-list"></ul>
+    <p class="favempty" id="fav-empty">気に入った設定を名前をつけて保存し、ここから呼び出せます。</p>
+    <p class="favstatus" id="fav-status" role="status" hidden></p>
+  </div>
   <div class="views" role="group" aria-label="視点">
     <button type="button" data-view="entrance" aria-pressed="true">入口</button>
     <button type="button" data-view="oblique" aria-pressed="false">斜め</button>
@@ -54,16 +64,6 @@
     <button type="button" class="icon" id="play" aria-label="一時停止">停止</button>
     <p class="desc" id="desc"></p>
     <button type="button" class="icon" id="toggle" aria-expanded="false" aria-controls="settings">調整</button>
-  </div>
-  <div class="favs" role="group" aria-labelledby="fav-h">
-    <div class="favbar"><span id="fav-h">お気に入り</span>
-      <button type="button" class="src" id="fav-save" aria-expanded="false" aria-controls="fav-form">今の設定を保存</button>
-      <button type="button" class="src" id="fav-share">共有リンク</button></div>
-    <form class="favform" id="fav-form" hidden><input type="text" id="fav-name" maxlength="40" aria-label="お気に入りの名前" autocomplete="off" enterkeyhint="done">
-      <button type="submit" class="src main">保存</button><button type="button" class="src" id="fav-cancel">やめる</button></form>
-    <ul class="favlist" id="fav-list"></ul>
-    <p class="favempty" id="fav-empty">気に入った設定を名前をつけて保存し、ここから呼び出せます。</p>
-    <p class="favstatus" id="fav-status" role="status" hidden></p>
   </div>
   <div class="audio" role="group" aria-label="音の入力">
     <button type="button" class="src" data-src="off" aria-pressed="true">音なし</button>
