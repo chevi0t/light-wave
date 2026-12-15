@@ -67,7 +67,7 @@
    <div class="section seg palette">
     <div class="heading"><h2>カラーパレット</h2><small id="palette-name"></small></div>
     <div role="group" aria-label="光の色" data-key="color">
-     <button type="button" data-val="neon" title="ネオン" aria-label="ネオン"></button><button type="button" data-val="tide" title="潮流" aria-label="潮流"></button><button type="button" data-val="dusk" title="夕映え" aria-label="夕映え"></button><button type="button" data-val="frost" title="氷晶" aria-label="氷晶"></button><button type="button" data-val="phase" title="位相色" aria-label="位相色"></button><button type="button" data-val="rgb" title="三原色" aria-label="三原色"></button><button type="button" data-val="single" title="単色" aria-label="単色"></button>
+     <button type="button" data-val="neon" title="ネオン" aria-label="ネオン"></button><button type="button" data-val="tide" title="潮流" aria-label="潮流"></button><button type="button" data-val="dusk" title="夕映え" aria-label="夕映え"></button><button type="button" data-val="frost" title="氷晶" aria-label="氷晶"></button><button type="button" data-val="lime" title="蛍火" aria-label="蛍火"></button><button type="button" data-val="polar" title="極光" aria-label="極光"></button><button type="button" data-val="phase" title="位相色" aria-label="位相色"></button><button type="button" data-val="rgb" title="三原色" aria-label="三原色"></button><button type="button" data-val="single" title="単色" aria-label="単色"></button>
     </div>
     <div class="color wide off" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
       <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
@@ -91,6 +91,8 @@
     <label class="chip"><input type="checkbox" id="m-beat" data-mode="beat">うなり</label>
     <label class="chip"><input type="checkbox" id="m-sphere" data-mode="sphere">中空の球</label>
     <label class="chip"><input type="checkbox" id="m-worm" data-mode="worm">ワームホール</label>
+    <label class="chip"><input type="checkbox" id="m-firefly" data-mode="firefly">蛍</label>
+    <label class="chip"><input type="checkbox" id="m-silk" data-mode="silk">薄絹</label>
   </div>
 
     <p id="desc"></p>
@@ -126,6 +128,9 @@
 
    </div>
    <div class="section"><h2>空間</h2>
+    <div class="seg"><span>壁とグリッド</span><div role="group" aria-label="壁とグリッド" data-key="grid">
+      <button type="button" data-val="on" aria-pressed="true">表示</button>
+      <button type="button" data-val="off" aria-pressed="false">非表示</button></div></div>
     <div class="info"><p id="dims"></p><p id="count"></p></div>
     <div class="seg"><span>部屋の形</span><div role="group" aria-label="部屋の形" data-key="shape">
       <button type="button" data-val="box" aria-pressed="true">四角</button>

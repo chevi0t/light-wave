@@ -87,35 +87,27 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
     /* the bowl is simulated like the tunnel, its axis along z; on screen that axis points up */
     vp = mul(vp, BOWL_M); eye = toSim(eye); right = toSim(right); up = toSim(up);
   }
-  const {sigma, dens, r0, tanH, gain} = L, sw = T.scene.w, sh = T.scene.h;
+  const {sigma, dens} = L, sw = T.scene.w, sh = T.scene.h;
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.scene.fbo);
   gl.viewport(0, 0, sw, sh);
   gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
   gl.clearColor(0.0004, 0.0005, 0.0008, 1); gl.clear(gl.COLOR_BUFFER_BIT);
 
-  gl.useProgram(P.wall.p); gl.bindVertexArray(wallVAO);
-  gl.uniformMatrix4fv(P.wall.u.u_vp, false, vp); gl.uniform3fv(P.wall.u.u_cam, eye);
-  gl.uniform3f(P.wall.u.u_amb, amb[0], amb[1], amb[2]); gl.uniform1f(P.wall.u.u_sigma, sigma); gl.uniform1f(P.wall.u.u_dens, dens);
-  gl.drawArrays(gl.TRIANGLES, 0, wallCount);
-  gl.useProgram(P.line.p); gl.bindVertexArray(lineVAO);
-  gl.uniformMatrix4fv(P.line.u.u_vp, false, vp);
-  gl.drawArrays(gl.LINES, 0, lineCount);
+  if(S.grid==='on'){
+    gl.useProgram(P.wall.p); gl.bindVertexArray(wallVAO);
+    gl.uniformMatrix4fv(P.wall.u.u_vp, false, vp); gl.uniform3fv(P.wall.u.u_cam, eye);
+    gl.uniform3f(P.wall.u.u_amb, amb[0], amb[1], amb[2]); gl.uniform1f(P.wall.u.u_sigma, sigma); gl.uniform1f(P.wall.u.u_dens, dens);
+    gl.drawArrays(gl.TRIANGLES, 0, wallCount);
+    gl.useProgram(P.line.p); gl.bindVertexArray(lineVAO);
+    gl.uniformMatrix4fv(P.line.u.u_vp, false, vp);
+    gl.drawArrays(gl.LINES, 0, lineCount);
+  }
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  gl.bindVertexArray(instVAO);
-  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
-  gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, instCount*STRIDE);
-  const common = pr => { gl.useProgram(pr.p);
-    gl.uniformMatrix4fv(pr.u.u_vp, false, vp); gl.uniform3fv(pr.u.u_cam, eye);
-    if(pr.u.u_r0) gl.uniform1f(pr.u.u_r0, r0); if(pr.u.u_tan) gl.uniform1f(pr.u.u_tan, tanH); };
-  common(P.beam);   /* wall spots are intentionally not drawn: only the beams in the mist */
-  gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain); gl.uniform1f(P.beam.u.u_open, S.shape === 'bowl' ? 1 : 0);
-  gl.uniform1i(P.beam.u.u_shape, S.shape === 'bowl' ? 2 : S.shape === 'cyl' ? 1 : 0);
-  if(S.shape === 'bowl') gl.uniform3f(P.beam.u.u_room, BOWL_R, S.bowlDepth, S.bowlShape); else gl.uniform3f(P.beam.u.u_room, HX, HY, DEPTH); gl.uniform1f(P.beam.u.u_rad, S.shape === 'bowl' ? BOWL_R : CYL_R);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
-  common(P.glow); gl.uniform3fv(P.glow.u.u_right, right); gl.uniform3fv(P.glow.u.u_up, up);
-  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
+  if(instCount) drawBeams(vp, eye, right, up, L);
+  if(focusCount) drawFireflies(vp, eye, right, up, L);
+  if(silkCount) drawSilk(vp, eye, L);
   gl.disable(gl.BLEND);
 
   /* haze: quarter-size blur added back before tone mapping */
@@ -138,4 +130,21 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
   gl.uniform1f(P.comp.u.u_expo, S.exposure*(HDR ? 1.25 : 2.2)); gl.uniform1f(P.comp.u.u_bloomK, S.bloom*(0.12 + 0.5*S.mist)); gl.uniform1f(P.comp.u.u_vig, vig);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.activeTexture(gl.TEXTURE0);
+}
+
+function drawBeams(vp, eye, right, up, L){
+  const {sigma, dens, r0, tanH, gain} = L;
+  gl.bindVertexArray(instVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, instCount*STRIDE);
+  const common = pr => { gl.useProgram(pr.p);
+    gl.uniformMatrix4fv(pr.u.u_vp, false, vp); gl.uniform3fv(pr.u.u_cam, eye);
+    if(pr.u.u_r0) gl.uniform1f(pr.u.u_r0, r0); if(pr.u.u_tan) gl.uniform1f(pr.u.u_tan, tanH); };
+  common(P.beam);   /* wall spots are intentionally not drawn: only the beams in the mist */
+  gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain); gl.uniform1f(P.beam.u.u_open, S.shape === 'bowl' ? 1 : 0);
+  gl.uniform1i(P.beam.u.u_shape, S.shape === 'bowl' ? 2 : S.shape === 'cyl' ? 1 : 0);
+  if(S.shape === 'bowl') gl.uniform3f(P.beam.u.u_room, BOWL_R, S.bowlDepth, S.bowlShape); else gl.uniform3f(P.beam.u.u_room, HX, HY, DEPTH); gl.uniform1f(P.beam.u.u_rad, S.shape === 'bowl' ? BOWL_R : CYL_R);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
+  common(P.glow); gl.uniform3fv(P.glow.u.u_right, right); gl.uniform3fv(P.glow.u.u_up, up);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);
 }

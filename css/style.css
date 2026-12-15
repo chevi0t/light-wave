@@ -156,6 +156,8 @@ h2{font-size:14px;letter-spacing:.04em;font-weight:700}
 [data-val=tide]{--swatch:linear-gradient(115deg,#1656ef,#00dab9,#adffb9)}
 [data-val=dusk]{--swatch:linear-gradient(115deg,#a91ecf,#fa4a59,#ffc43a)}
 [data-val=frost]{--swatch:linear-gradient(115deg,#397df9,#a7ddff,#fff)}
+[data-val=lime]{--swatch:linear-gradient(115deg,#00cb92,#bcff39,#ffbb25)}
+[data-val=polar]{--swatch:linear-gradient(115deg,#41ffab,#14ddff,#7166ff,#ee73ff)}
 [data-val=phase]{--swatch:linear-gradient(115deg,#ef3051,#ffed45,#3bd98c,#00adff,#9943ff)}
 [data-val=rgb]{--swatch:linear-gradient(115deg,#ff4747 33%,#39da74 33% 66%,#4e6cff 66%)}
 [data-key=color] [data-val=single]{--swatch:var(--single,#fff)}

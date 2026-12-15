@@ -15,6 +15,8 @@ const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, g
 const primaryOf = f => (f.iz + f.per) % 3;
 /* Linear RGB stops, interpolated across a moving wave. */
 const PALETTES = {
+  lime:[[0.005,1,0.35],[0.48,1.15,0.018],[1,1,0.015],[1.4,0.5,0.004]],
+  polar:[[0.008,1.45,0.43],[0.003,0.72,1],[0.13,0.04,1.3],[0.95,0.03,1.1]],
   neon:[[0.002,0.95,1.8],[0.026,0.055,1.9],[0.48,0.004,1.65],[1.7,0.004,0.55]],
   tide:[[0.005,0.05,1.3],[0.002,0.58,1.4],[0.006,1.3,0.68],[0.33,1.4,0.78]],
   dusk:[[0.17,0.004,0.75],[1.2,0.012,0.36],[1.8,0.14,0.013],[1.6,0.8,0.09]],
@@ -217,7 +219,12 @@ let autoT = 0;                       /* clock for the slow beam-angle drift, in 
 const AUTO_FADE = 10;
 const AUTO = {cur:'helix', next:null, t:0, w:0};
 function computeBeams(ph){
-  const k = TAU / S.lambda, arms = S.arms, modes = S.modes, nm = modes.length;
+  const k = TAU / S.lambda, arms = S.arms;
+  const layer = S.mix === 'sum' && S.auto === 'off';
+  const fireflies = layer && S.modes.includes('firefly'), silk = layer && S.modes.includes('silk');
+  const modes = layer ? S.modes.filter(m => m!=='firefly' && m!=='silk') : S.modes;
+  const nm = modes.length;
+  beginAtmosphere(ph);
   const style = AU.src !== 'off' ? S.reactStyle : 'whole';
   const split = S.mix === 'split' && nm > 1, auto = S.auto === 'on';
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
@@ -230,12 +237,13 @@ function computeBeams(ph){
     let dx, dy, dz, I, a;
     reactAt(f, style);
     const A = S.amp * rx.amp;
-    if(auto){
-      evalMode(AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur, f, ph, k, A, arms);
-      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
-    } else if(nm === 1 || split){
-      /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
-      evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
+    const mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
+      : split ? modes[(f.iz + f.per) % nm] : nm===1 ? modes[0] : null;
+    if(fireflies || mode==='firefly') focusLamp(f, ph, k, arms);
+    if(silk || mode==='silk') feedSilk();
+    if((!nm && !auto) || mode==='firefly' || mode==='silk') continue;
+    if(mode){
+      evalMode(mode, f, ph, k, A, arms);
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */

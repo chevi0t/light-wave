@@ -6,12 +6,15 @@ const looks = [
   {name:'Lagoon', mode:'worm', color:'tide', shape:'cyl', rows:8, speed:0.45, lambda:5, amp:1.45, mist:0.35, exposure:1.9, bloom:1.3, width:1.5, angle:1, arms:1},
   {name:'Halo', mode:'sphere', color:'frost', shape:'box', rows:7, speed:0.35, lambda:4, amp:1.2, mist:0.4, exposure:1.4, bloom:1.5, width:1.5, angle:1, arms:2},
   {name:'Aurora', mode:'hyper', color:'phase', shape:'bowl', rows:9, speed:0.55, lambda:5, amp:1.25, mist:0.5, exposure:1.8, bloom:1.5, width:2, angle:2, arms:1},
-  {name:'Ember', mode:'wings', color:'dusk', shape:'box', rows:6, speed:0.65, lambda:7, amp:1.25, mist:0.48, exposure:1.45, bloom:1.3, width:1.5, angle:1, arms:2}
+  {name:'Ember', mode:'wings', color:'dusk', shape:'box', rows:6, speed:0.65, lambda:7, amp:1.25, mist:0.48, exposure:1.45, bloom:1.3, width:1.5, angle:1, arms:2},
+  {name:'Fireflies', view:'inside', grid:'off', mode:'firefly', color:'lime', shape:'cyl', rows:12, speed:0.65, lambda:5, amp:1.3, mist:0.38, exposure:1.55, bloom:2.25, width:2.5, angle:1, arms:3},
+  {name:'Silk Veil', depth:5.5, grid:'off', mode:'silk', color:'polar', shape:'box', rows:10, speed:0.55, lambda:5, amp:1.45, mist:0.52, exposure:1.4, bloom:1.5, width:2, angle:3, arms:2},
+  {name:'Nocturne', depth:15, view:'inside', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:2.5, angle:2, arms:3}
 ];
 function lookSettings(i){
   const {name, mode, ...settings} = looks[i];
   return {modes:[mode], mix:'single', auto:'off', angleAuto:'off', colorDrift:'off',
-    faces:'all', depth:10, bowlDepth:3, bowlShape:2, view:'entrance', ...settings};
+    grid:'on', faces:'all', depth:10, bowlDepth:3, bowlShape:2, view:'entrance', ...settings};
 }
 function selectLook(i, instant=false){
   const o = lookSettings(i);
@@ -159,7 +162,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && $('.stage').classList.contains('expanded')) expandStage(false);
   if(e.key==='f' || e.key==='F') $('#expand').click();
   if(e.key===' ' && !e.target.closest('button')){ e.preventDefault(); $('#play').click(); }
-  if(/^[1-6]$/.test(e.key)) presets[+e.key-1].click();
+  if(/^[1-9]$/.test(e.key)) presets[+e.key-1].click();
 });
 for(const event of ['click','input','change']) document.addEventListener(event,syncStudio);
 window.addEventListener('hashchange',()=>{

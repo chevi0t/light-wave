@@ -54,7 +54,7 @@ function applyDepth(){
   if(curView) setView(curView, false); else { goal = null; cam.t[2] *= DEPTH/old; }
 }
 const angleOut = $('#angle-o');
-const NAMES = {iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
+const NAMES = {firefly:'蛍', silk:'薄絹', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
 const ALL_MODES = modeBoxes.map(b => b.dataset.mode);
 function syncModes(changed){
@@ -79,6 +79,7 @@ function syncDesc(){
   } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
+      : S.modes.some(m=>m==='firefly' || m==='silk') ? '蛍と薄絹は独立した光として重なります。'
       : '各パターンの振り角を足し合わせ、明るさは掛け合わせています。');
   $('#desc').textContent = t;
 }
