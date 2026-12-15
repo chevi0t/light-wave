@@ -62,12 +62,14 @@
   <div class="pane" id="scenes">
    <div class="section">
     <div class="heading"><h2>プリセット</h2><button type="button" id="shuffle" aria-label="ランダムに選択" title="ランダムに選択" ><i data-icon="shuffle"></i>ランダム</button></div>
-    <div id="presets" role="group" aria-label="プリセット"></div>
+    <div id="presets" class="presets" role="group" aria-label="プリセット"></div>
+    <h2 id="inside-title">室内視点</h2>
+    <div id="inside-presets" class="presets" role="group" aria-labelledby="inside-title"></div>
    </div>
    <div class="section seg palette">
     <div class="heading"><h2>カラーパレット</h2><small id="palette-name"></small></div>
     <div role="group" aria-label="光の色" data-key="color">
-     <button type="button" data-val="neon" title="ネオン" aria-label="ネオン"></button><button type="button" data-val="tide" title="潮流" aria-label="潮流"></button><button type="button" data-val="dusk" title="夕映え" aria-label="夕映え"></button><button type="button" data-val="frost" title="氷晶" aria-label="氷晶"></button><button type="button" data-val="lime" title="蛍火" aria-label="蛍火"></button><button type="button" data-val="polar" title="極光" aria-label="極光"></button><button type="button" data-val="phase" title="位相色" aria-label="位相色"></button><button type="button" data-val="rgb" title="三原色" aria-label="三原色"></button><button type="button" data-val="single" title="単色" aria-label="単色"></button>
+     <button type="button" data-val="neon" title="ネオン" aria-label="ネオン"></button><button type="button" data-val="tide" title="潮流" aria-label="潮流"></button><button type="button" data-val="dusk" title="夕映え" aria-label="夕映え"></button><button type="button" data-val="frost" title="氷晶" aria-label="氷晶"></button><button type="button" data-val="lime" title="蛍火" aria-label="蛍火"></button><button type="button" data-val="polar" title="極光" aria-label="極光"></button><button type="button" data-val="pearl" title="真珠" aria-label="真珠"></button><button type="button" data-val="phase" title="位相色" aria-label="位相色"></button><button type="button" data-val="rgb" title="三原色" aria-label="三原色"></button><button type="button" data-val="single" title="単色" aria-label="単色"></button>
     </div>
     <div class="color wide off" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
       <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
@@ -93,6 +95,9 @@
     <label class="chip"><input type="checkbox" id="m-worm" data-mode="worm">ワームホール</label>
     <label class="chip"><input type="checkbox" id="m-firefly" data-mode="firefly">蛍</label>
     <label class="chip"><input type="checkbox" id="m-silk" data-mode="silk">薄絹</label>
+    <label class="chip"><input type="checkbox" id="m-whiteout" data-mode="whiteout">白夜</label>
+    <label class="chip"><input type="checkbox" id="m-rush" data-mode="rush">光速</label>
+    <label class="chip"><input type="checkbox" id="m-vault" data-mode="vault">光の回廊</label>
   </div>
 
     <p id="desc"></p>

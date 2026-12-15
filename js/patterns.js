@@ -15,6 +15,7 @@ const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, g
 const primaryOf = f => (f.iz + f.per) % 3;
 /* Linear RGB stops, interpolated across a moving wave. */
 const PALETTES = {
+  pearl:[[0.19,0.17,0.79],[0.48,0.44,0.94],[0.65,0.72,1.03],[0.74,0.8,1.14]],
   lime:[[0.005,1,0.35],[0.48,1.15,0.018],[1,1,0.015],[1.4,0.5,0.004]],
   polar:[[0.008,1.45,0.43],[0.003,0.72,1],[0.13,0.04,1.3],[0.95,0.03,1.1]],
   neon:[[0.002,0.95,1.8],[0.026,0.055,1.9],[0.48,0.004,1.65],[1.7,0.004,0.55]],
@@ -168,6 +169,38 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.I = weight*(bowl ? 1 : 0.15 + 0.6*fromTop**3)*(0.83+0.14*Math.cos(a*2+ph));
     ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
     return;
+  } else if(mode === 'whiteout'){
+    // Adjacent rows cross in opposite directions around a narrowing central opening.
+    const u = z/DEPTH, wave = k*z + ph;
+    const dir = f.iz%2 ? 1 : -1;
+    const ripple = 0.14*Math.cos(arms*f.phi+0.6*ph) + 0.1*Math.sin(wave);
+    const cy = S.shape==='bowl' ? 0 : -0.95*u;
+    const dist = Math.hypot(p[0],p[1]-cy);
+    const r = Math.min(dist*0.94, (0.36+A*(0.75+ripple))*(1-u**3.2));
+    const theta = Math.atan2(p[1]-cy,p[0]) + dir*Math.acos(r/dist);
+    ev.dx = r*Math.cos(theta)-p[0]; ev.dy = cy+r*Math.sin(theta)-p[1];
+    ev.dz = 0.5*Math.sin(wave+0.55*f.c) - 0.9*u**3 + 0.5*(f.rnd-0.5);
+    ev.I = (0.8+0.2*Math.cos(wave))*(1+0.3*u**3);
+    ev.a = 1.15 - 2.3*smoothGate((u-0.32)/0.68);
+  } else if(mode === 'rush'){
+    // A moving band of near-axial rays travels from the back to the entrance.
+    const wave = k*z + 2.8*ph;
+    const streak = Math.pow(0.5+0.5*Math.cos(wave+0.36*Math.sin(arms*f.phi-ph)),6);
+    const twist = 0.32+0.22*Math.cos(arms*f.phi+0.6*ph);
+    ev.dx = -p[0]-twist*p[1]; ev.dy = -p[1]+twist*p[0];
+    ev.dz = (S.shape === 'bowl' ? 1 : -1)*(4.2+2.7*A);
+    ev.I = 0.002 + 0.28*streak;
+    ev.a = arms*f.phi+0.5*ph + 0.35*wave;
+  } else if(mode === 'vault'){
+    // Cross side banks above eye level. Floor and ceiling form the columns.
+    const wave = k*z + ph, span = 0.5+0.5*Math.cos(wave);
+    const crown = Math.min(f.rxy*0.89, 0.48+Math.min(1.25, A*0.68)*(0.72+0.28*Math.sin(wave+ph)));
+    const side = f.face<2;
+    ev.dx = side ? -p[0] : -0.23*p[0];
+    ev.dy = side ? crown-p[1] : -p[1];
+    ev.dz = 0.34*Math.sin(wave + arms*f.c);
+    ev.I = (0.018+1.8*span**6)*(side ? 1 : 0.7*smoothGate(Math.abs(p[0])-0.72));
+    ev.a = wave*0.5 + 0.48*ph + (side ? 0 : 1.3);
   } else if(mode === 'iris'){
     /* Rotate a set of luminous sectors with depth. Every ray grazes the central aperture. */
     const spin = f.phi + 0.38*k*z - 0.55*ph;
