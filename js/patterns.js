@@ -23,8 +23,11 @@ const PALETTES = {
   dusk:[[0.17,0.004,0.75],[1.2,0.012,0.36],[1.8,0.14,0.013],[1.6,0.8,0.09]],
   frost:[[0.04,0.26,1],[0.31,0.73,1.25],[0.72,1.1,1.45],[1.2,1.3,1.4]]
 };
-function pickColor(a, f){
-  const palette = PALETTES[S.color];
+// Whiteout reveals a ruby centre beneath the pearl light as the outer rows open.
+let whiteoutStart = 0;
+const WHITEOUT_PEARL = [[0.62,0.004,0.14],[0.18,0.02,0.68],[0.52,0.46,0.94],[0.79,0.88,1.16]];
+function pickColor(a, f, mode){
+  const palette = mode==='whiteout' && S.color==='pearl' ? WHITEOUT_PEARL : PALETTES[S.color];
   if(palette){
     const t = 1.5 + 1.5*Math.sin(a), j = Math.min(2, Math.floor(t));
     for(let i=0; i<3; i++) colTmp[i] = palette[j][i] + (palette[j+1][i] - palette[j][i])*(t-j);
@@ -170,18 +173,24 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
     return;
   } else if(mode === 'whiteout'){
-    // Adjacent rows cross in opposite directions around a narrowing central opening.
-    const u = z/DEPTH, wave = k*z + ph;
-    const dir = f.iz%2 ? 1 : -1;
-    const ripple = 0.14*Math.cos(arms*f.phi+0.6*ph) + 0.1*Math.sin(wave);
-    const cy = S.shape==='bowl' ? 0 : -0.95*u;
+    // One breath every 40 s at 0.5x. The white lattice opens first, the deep red fades before it closes.
+    const u = depthFrac(f), cycle = (ph-whiteoutStart)/4;
+    const breath = 0.5-0.5*Math.cos(cycle-0.16);
+    const open = 0.31*breath+0.69*smoothGate((breath-0.33)/0.66);
+    const red = smoothGate((0.5-0.5*Math.cos(cycle+0.12)-0.35)/0.58);
+    const closing = smoothGate(-Math.sin(cycle)/0.8);
+    const back = smoothGate((u-0.45)/0.10), core = smoothGate((u-0.59)/0.35);
+    const wave = Math.sin(arms*f.phi+k*z-2*cycle);
+    const cy = S.shape==='bowl' ? 0 : -0.36-1.01*u+0.46*open*(1-u);
     const dist = Math.hypot(p[0],p[1]-cy);
-    const r = Math.min(dist*0.94, (0.36+A*(0.75+ripple))*(1-u**3.2));
-    const theta = Math.atan2(p[1]-cy,p[0]) + dir*Math.acos(r/dist);
+    // Alternating rows graze opposite sides of a hollow cone. The far rows hold a smaller ring.
+    const radius = 0.47-0.1*core+A*((0.55*open+0.14*breath)*(1-core)+0.035*wave);
+    const r = Math.min(dist*0.93, radius);
+    const theta = Math.atan2(p[1]-cy,p[0]) + (f.iz%2 ? 1 : -1)*Math.acos(r/dist);
     ev.dx = r*Math.cos(theta)-p[0]; ev.dy = cy+r*Math.sin(theta)-p[1];
-    ev.dz = 0.5*Math.sin(wave+0.55*f.c) - 0.9*u**3 + 0.5*(f.rnd-0.5);
-    ev.I = (0.8+0.2*Math.cos(wave))*(1+0.3*u**3);
-    ev.a = 1.15 - 2.3*smoothGate((u-0.32)/0.68);
+    ev.dz = 0.25*wave-0.12-0.96*back-0.36*Math.sin(cycle)*(1-back);
+    ev.I = smoothGate((u-0.27)/0.06)*(1.36-0.72*open)*(1-0.31*back+core*(0.28*closing-0.15));
+    ev.a = 1.5-back*(1.38+0.45*open+1.2*red*smoothGate((u-0.84)/0.1)-0.22*closing);
   } else if(mode === 'rush'){
     // A moving band of near-axial rays travels from the back to the entrance.
     const wave = k*z + 2.8*ph;
@@ -346,11 +355,11 @@ function computeBeams(ph){
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
-    let dx, dy, dz, I, a, focused = false;
+    let mode, dx, dy, dz, I, a, focused = false;
     reactAt(f, style);
     const A = S.amp * rx.amp;
     if(auto || nm === 1 || split){
-      const mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
+      mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
         : modes[split ? (f.iz + f.per) % nm : 0];
       evalMode(mode, f, ph, k, A, arms);
       focused = mode === 'silk' || mode === 'firefly';
@@ -367,7 +376,7 @@ function computeBeams(ph){
       dx = nx + lx*c; dy = ny + ly*c; dz = lz*c; a /= nm;
     }
     I *= power * rx.gain;
-    pickColor(a, f);
+    pickColor(a, f, mode);
     writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I, focused);
   }
   instCount = n;
