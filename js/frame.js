@@ -8,7 +8,7 @@ let stepGoal = null, stepBeat = 0;
 /* time, sound and pattern state: once per frame, shared by the screen and the headset */
 function advance(now){
   const dt = Math.min((now - last)/1000 || 0, 0.1); last = now;
-  analyse(dt);
+  if(S.playing || AU.src === 'off') analyse(dt);
   if(S.playing){
     const live = AU.src !== 'off', sync = live && S.react.speed;
     const F = FOLLOW[S.follow];
@@ -29,7 +29,8 @@ function advance(now){
     if(S.auto === 'on') stepAuto(dt);
     if(S.colorDrift === 'on') driftColor(dt);
   }
-  tm += dt; tick8++;
+  if(S.playing) tm += dt;
+  tick8++;
   computeBeams(ph);
   return dt;
 }
@@ -41,8 +42,8 @@ function look(){
     angle = S.angle * (1 + 0.62*Math.sin(TAU*autoT/(S.period*1.37)));
     if(tick8 % 8 === 0) angleOut.textContent = FMT.angle(S.angle) + ' → ' + angle.toFixed(1) + '°';
   }
-  angle = Math.min(Math.max(angle * fx.angle, 1.5), 22);
-  return {sigma, dens, r0:0.04, tanH:Math.tan(angle*0.5*Math.PI/180), gain:HDR ? 1 : 0.45};
+  angle = Math.min(Math.max(angle * fx.angle, 0.5), 22);
+  return {sigma, dens, r0:S.width/100, tanH:Math.tan(angle*0.5*Math.PI/180), gain:HDR ? 1 : 0.45};
 }
 /* the screen's own render targets; the headset has its own set (xr.js) */
 const DESK = {scene, bA, bB};
@@ -50,18 +51,27 @@ const DESK = {scene, bA, bB};
 function frame(now){
   if(XR.session) return;              /* the headset drives the loop while a VR session runs */
   requestAnimationFrame(frame);
+  if(!S.playing && !goal && !redraw){ last = now; return; }
+  redraw = false;
   const dt = advance(now);
+  if(S.playing && orbiting && !goal) cam.yaw += dt*0.14;
   if(goal){
     const a = 1 - Math.exp(-dt*5);
     cam.yaw += (goal.yaw - cam.yaw)*a; cam.pitch += (goal.pitch - cam.pitch)*a; cam.dist += (goal.dist - cam.dist)*a;
     for(let i = 0; i < 3; i++) cam.t[i] += (goal.t[i] - cam.t[i])*a;
-    if(Math.abs(goal.yaw-cam.yaw) + Math.abs(goal.pitch-cam.pitch) + Math.abs(goal.dist-cam.dist)*0.1 < 1e-3) goal = null;
+    if(Math.abs(goal.yaw-cam.yaw) + Math.abs(goal.pitch-cam.pitch) + Math.abs(goal.dist-cam.dist)*0.1 +
+      Math.hypot(...goal.t.map((x,i) => x-cam.t[i])) < 1e-3){
+      Object.assign(cam, goal); goal = null;
+    }
   }
   /* drop resolution once if the device cannot keep up */
-  frameCount++; if(dt > 0.03) slow++;
+  if(S.playing){ frameCount++; if(dt > 0.03) slow++; }
   if(frameCount >= 90){ if(slow > 55 && scale > 0.5){ scale *= 0.75; cw = 0; } frameCount = 0; slow = 0; }
   resize();
 
+  renderStage();
+}
+function renderStage(){
   const asp = cw/ch, cp = Math.cos(cam.pitch);
   const eye = [cam.t[0] + cam.dist*Math.sin(cam.yaw)*cp, cam.t[1] + cam.dist*Math.sin(cam.pitch), cam.t[2] - cam.dist*Math.cos(cam.yaw)*cp];
   const half = 25*Math.PI/180;
@@ -125,7 +135,7 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
   gl.useProgram(P.comp.p);
   gl.bindTexture(gl.TEXTURE_2D, T.scene.tex); gl.uniform1i(P.comp.u.u_scene, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, A.tex); gl.uniform1i(P.comp.u.u_bloom, 1);
-  gl.uniform1f(P.comp.u.u_expo, HDR ? 1.25 : 2.2); gl.uniform1f(P.comp.u.u_bloomK, 0.12 + 0.5*S.mist); gl.uniform1f(P.comp.u.u_vig, vig);
+  gl.uniform1f(P.comp.u.u_expo, S.exposure*(HDR ? 1.25 : 2.2)); gl.uniform1f(P.comp.u.u_bloomK, S.bloom*(0.12 + 0.5*S.mist)); gl.uniform1f(P.comp.u.u_vig, vig);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.activeTexture(gl.TEXTURE0);
 }

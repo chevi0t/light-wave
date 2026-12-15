@@ -41,7 +41,40 @@ function ensureCtx(){
   }
   if(AU.ctx.state === 'suspended' && S.playing) AU.ctx.resume();
 }
+/* Keep the media element (and its single Web Audio source) across track changes. */
+const songEl = $('#song');
+let songNode, songURL;
+$('#choose').onclick = () => $('#track').click();
+$('#track').onchange = e => {
+  const file = e.target.files[0];
+  if(file) setSource('file',file);
+  e.target.value = '';
+};
+songEl.onplay = () => { if(AU.src==='file' && !S.playing) setPlaying(true); };
+songEl.onpause = () => { if(AU.src==='file' && songEl.paused && S.playing) setPlaying(false); };
+songEl.onseeked = () => resetBeat();
+songEl.onerror = () => {
+  if(AU.src!=='file' || !songURL) return;
+  setSource('off');
+  say('このファイルを再生できませんでした。別の音楽ファイルを選んでください。');
+};
+function playTrack(){
+  const url = songURL;
+  songEl.play().catch(err => {
+    if(url!==songURL || err.name==='AbortError') return;
+    setPlaying(false);
+    say('再生できません。音楽プレーヤーの再生ボタンを押すか、別のファイルを選んでください。');
+  });
+}
 function stopSound(){
+  if(songURL){
+    songEl.pause();
+    songEl.removeAttribute('src');
+    songEl.load();
+    URL.revokeObjectURL(songURL);
+    songURL = null;
+    $('#player').hidden = true;
+  }
   clearInterval(AU.timer); AU.timer = 0;
   if(AU.bus){ const b = AU.bus; b.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.04); setTimeout(() => b.disconnect(), 500); AU.bus = null; }
   if(AU.node){ AU.node.disconnect(); AU.node = null; }
@@ -143,14 +176,25 @@ function captureError(e){
   }
 }
 let srcSeq = 0;
-async function setSource(key){
+async function setSource(key,file){
   const seq = ++srcSeq;
   resetBeat(); AU.lvRef = 0;
   stopSound(); AU.src = 'off'; say('');
   if(key !== 'off'){
     try{
       ensureCtx();
-      if(key === 'capture'){
+      if(key === 'file'){
+        if(!songNode){
+          songNode = AU.ctx.createMediaElementSource(songEl);
+          songNode.connect(AU.inp);
+          songNode.connect(AU.out);
+        }
+        songURL = URL.createObjectURL(file);
+        songEl.src = songURL;
+        $('#player').hidden = false;
+        $('#filename').textContent = file.name;
+        say('この端末の中で再生・解析します。');
+      } else if(key === 'capture'){
         if(!window.isSecureContext) throw new Error('insecure');
         if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) throw new Error('unsupported');
         /* Chrome/Edge: open the dialog on the tab list with "share tab audio" on, and keep this page out of it */
@@ -187,7 +231,10 @@ async function setSource(key){
       say(captureError(e));
     }
   }
+  if(seq !== srcSeq) return;
   AU.src = key;
+  if(key==='file' || SONGS[key]) setPlaying(true);
+  $('#choose').setAttribute('aria-pressed',String(key==='file'));
   $('#meter').hidden = key === 'off';
   document.querySelectorAll('[data-src]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.src === key)));
 }

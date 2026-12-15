@@ -86,7 +86,7 @@ function sizeTarget(t, w, h){
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t.tex, 0);
 }
 const scene = target(), bA = target(), bB = target();
-let scale = 1, cw = 0, ch = 0;
+let scale = 1, cw = 0, ch = 0, redraw = true;
 function resize(){
   const dpr = Math.min(window.devicePixelRatio || 1, 2) * scale;
   const w = Math.max(2, Math.round(canvas.clientWidth * dpr)), h = Math.max(2, Math.round(canvas.clientHeight * dpr));
@@ -96,4 +96,4 @@ function resize(){
   const qw = Math.max(2, w >> 2), qh = Math.max(2, h >> 2);
   sizeTarget(bA, qw, qh); sizeTarget(bB, qw, qh);
 }
-new ResizeObserver(resize).observe(canvas);
+new ResizeObserver(() => { resize(); redraw = true; }).observe(canvas);

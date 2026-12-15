@@ -71,7 +71,7 @@ void main(){
   float r = u_r0 + u_tan*tl;
   float s = length(rel - v_d*tl) / r;
   if(s >= 1.) discard;
-  float prof = pow(1. - s*s, 1.5);                 /* chord through a soft-edged cone */
+  float prof = pow(1. - s*s, 1.5) * (0.8 + 1.6*exp(-s*s*44.));                 /* chord through a soft-edged cone */
   vec3 toCam = u_cam - v_w;
   float dc = length(toCam);
   float cosT = dot(v_d, toCam/dc);
@@ -120,7 +120,7 @@ void main(){
   float lum = clamp(dot(i_col, vec3(0.34)), 0., 1.);
   float size = 0.045 + 0.24*facing*lum;
   vec3 w = i_p + (u_right*a_q.x + u_up*a_q.y)*size;
-  v_q = a_q; v_col = vec3(0.020,0.025,0.034) + i_col*(0.25 + 5.*facing);
+  v_q = a_q; v_col = vec3(0.003,0.004,0.006) + i_col*(0.8 + 5.*facing);
   gl_Position = u_vp*vec4(w,1.);
 }`;
 const GLOW_FS = `#version 300 es
@@ -169,6 +169,7 @@ precision highp float; in vec2 v_uv; uniform sampler2D u_scene; uniform sampler2
 void main(){
   vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb*u_bloomK;
   c = 1. - exp(-c*u_expo);
+  c = smoothstep(vec3(0.),vec3(1.), c)*0.4 + 0.6*c;
   c = pow(c, vec3(1./2.2));
   vec2 q = v_uv - 0.5; c *= 1. - u_vig*dot(q,q);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453);

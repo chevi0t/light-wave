@@ -30,17 +30,25 @@ function viewOf(name){
 /* bowl: simulation (x, y, z) is drawn at (x, z, -y), so the bowl's axis z stands up on screen */
 const BOWL_M = new Float32Array([1,0,0,0, 0,0,-1,0, 0,1,0,0, 0,0,0,1]);
 const toSim = w => [w[0], -w[2], w[1]];
-let curView = null;
+let curView = null, orbiting = false;
+function setOrbit(on){
+  orbiting = on;
+  if(on){ goal = null; clearViewButtons(); }
+  $('#orbit').setAttribute('aria-pressed', String(on));
+}
+$('#orbit').addEventListener('click', () => setOrbit(!orbiting));
 const cam = {yaw:0, pitch:0, dist:10, t:[0,0,5]};
 let goal = null;
 function setView(name, instant){
+  setOrbit(false);
   const v = viewOf(name), portrait = canvas.clientWidth < canvas.clientHeight * 0.85;
   const g = {yaw:v.yaw, pitch:v.pitch, dist:v.dist * (portrait ? v.wide : 1), t:v.t.slice()};
+  if(!instant) g.yaw = cam.yaw + Math.atan2(Math.sin(g.yaw-cam.yaw), Math.cos(g.yaw-cam.yaw));
   if(instant){ Object.assign(cam, g); goal = null; } else goal = g;
   curView = name;
   document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === name)));
 }
-function clearViewButtons(){ curView = null; document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', 'false')); }
+function clearViewButtons(){ redraw = true; curView = null; document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', 'false')); }
 
 const ptrs = new Map(); let pinch = 0;
 canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; });
@@ -49,13 +57,13 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if(ptrs.size === 1){
     cam.yaw -= dx*0.006; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + dy*0.006));
-    goal = null; clearViewButtons();
+    setOrbit(false); goal = null; clearViewButtons();
   } else if(ptrs.size === 2){
     const a = [...ptrs.values()], d = Math.hypot(a[0][0]-a[1][0], a[0][1]-a[1][1]);
     if(pinch > 0) cam.dist = Math.max(1.5, Math.min(40, cam.dist * pinch / d));
-    pinch = d; goal = null; clearViewButtons();
+    pinch = d; setOrbit(false); goal = null; clearViewButtons();
   }
 });
 const up = e => { ptrs.delete(e.pointerId); pinch = 0; };
 canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
-canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1.5, Math.min(40, cam.dist * Math.exp(e.deltaY*0.0012))); goal = null; clearViewButtons(); }, {passive:false});
+canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1.5, Math.min(40, cam.dist * Math.exp(e.deltaY*0.0012))); setOrbit(false); goal = null; clearViewButtons(); }, {passive:false});

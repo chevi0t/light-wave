@@ -13,8 +13,20 @@ setLightColor();
 const colTmp = [0,0,0];
 const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, green, blue: three neighbours add up to white */
 const primaryOf = f => (f.iz + f.per) % 3;
+/* Linear RGB stops, interpolated across a moving wave. */
+const PALETTES = {
+  neon:[[0.002,0.95,1.8],[0.026,0.055,1.9],[0.48,0.004,1.65],[1.7,0.004,0.55]],
+  tide:[[0.005,0.05,1.3],[0.002,0.58,1.4],[0.006,1.3,0.68],[0.33,1.4,0.78]],
+  dusk:[[0.17,0.004,0.75],[1.2,0.012,0.36],[1.8,0.14,0.013],[1.6,0.8,0.09]],
+  frost:[[0.04,0.26,1],[0.31,0.73,1.25],[0.72,1.1,1.45],[1.2,1.3,1.4]]
+};
 function pickColor(a, f){
-  if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
+  const palette = PALETTES[S.color];
+  if(palette){
+    const t = 1.5 + 1.5*Math.sin(a), j = Math.min(2, Math.floor(t));
+    for(let i=0; i<3; i++) colTmp[i] = palette[j][i] + (palette[j+1][i] - palette[j][i])*(t-j);
+  }
+  else if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
   else if(S.color === 'phase') hsv(a / TAU, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
   else { colTmp[0]=lightCol[0]; colTmp[1]=lightCol[1]; colTmp[2]=lightCol[2]; }
   /* サビ: a single colour opens up into the wave's hues */
@@ -73,7 +85,25 @@ const ev = {dx:0, dy:0, dz:0, I:1, a:0};
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
-  if(mode === 'helix'){
+  if(mode === 'iris'){
+    /* Rotate a set of luminous sectors with depth. Every ray grazes the central aperture. */
+    const spin = f.phi + 0.38*k*z - 0.55*ph;
+    const ripple = arms*spin;
+    const radius = Math.min(f.rxy*0.94, 0.32 + A*(0.65 + 0.18*Math.sin(ripple) + 0.13*Math.cos(k*z-ph)));
+    const theta = f.phi + Math.acos(radius/f.rxy);
+    ev.dx = radius*Math.cos(theta)-p[0]; ev.dy = radius*Math.sin(theta)-p[1];
+    ev.dz = 0.42 + 0.35*Math.sin(ripple);
+    ev.I = 0.025 + 2.9*Math.pow(0.5+0.5*Math.cos(ripple), 5);
+    ev.a = spin + 0.35*Math.sin(k*z-ph);
+  } else if(mode === 'braid'){
+    const dir = f.per%2 ? 1 : -1;
+    const u = k*z - ph, angle = dir*u + TAU*(Math.floor(f.per/2)%arms)/arms;
+    const r = Math.min(A, f.rxy*0.88);
+    ev.dx = r*Math.cos(angle) - p[0]; ev.dy = 0.65*r*Math.sin(angle) - p[1];
+    ev.dz = 0.6*dir*Math.cos(u);
+    ev.I = 0.08 + 1.9*Math.pow(0.5 + 0.5*Math.cos(arms*f.phi - angle), 4);
+    ev.a = dir*1.25 + 0.55*Math.cos(u);
+  } else if(mode === 'helix'){
     const a = ph + k*z + TAU * (f.per % arms) / arms, R = Math.min(A, 1.75);
     ev.dx = R*Math.cos(a) - p[0]; ev.dy = R*Math.sin(a) - p[1]; ev.a = a;
   } else if(mode === 'vortex'){
@@ -96,7 +126,7 @@ function evalMode(mode, f, ph, k, A, arms){
     /* with the three primaries, each colour grazes a slightly different, slowly breathing radius,
        so the white shell splits into shifting rainbow fringes */
     if(S.color === 'rgb') R *= 1 + 0.08*Math.sin(ph*0.7 + primaryOf(f)*TAU/3);
-    const beamR = 0.04 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
+    const beamR = S.width/100 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
     const sa = Math.min((R + beamR) / d, 0.98), ca = Math.sqrt(1 - sa*sa);
     const hx = ux/d, hy = uy/d, hz = uz/d;                                   /* toward the centre */
     const el = Math.hypot(hx, hy), e1x = -hy/el, e1y = hx/el;                /* e1 = z × h, e2 = h × e1 */
