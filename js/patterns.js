@@ -85,34 +85,64 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b, focused){
   amb[0]+=r; amb[1]+=g; amb[2]+=b;
 }
 const ev = {dx:0, dy:0, dz:0, I:1, a:0};
-/* Lamps at the same depth share a small set of wandering targets. Use stable
-   seeds and a common motion envelope so even delayed audio can't split a focus. */
-function fireflyAim(f, phase, k, arms){
-  const groups = Math.max(1, Math.round(colCount*arms/40));
-  const id = 1 + f.iz*23 + Math.floor(f.per/2)%groups;
-  const a = TAU*fract(id*0.618034), b = TAU*fract(id*0.414214);
-  const seed = fract(Math.sin(id*34.17)*43758.545);
-  const t = phase*(0.48 + 0.43*seed);
-  const bowl = S.shape==='bowl';
-  const swing = Math.min(S.amp*fx.amp,2)*0.21;
-  const r = (bowl ? 2.4 : 1.47)*Math.sqrt(fract(id*0.324718));
-  let x = r*Math.cos(a) + swing*(Math.sin(t+b)+0.23*Math.sin(2.8*t+a));
-  let y = r*Math.sin(a)*0.82 + swing*(Math.cos(1.17*t+a)+0.29*Math.sin(3*t+b));
-  const scale = Math.min(1, (bowl ? 2.9 : 1.65)/Math.hypot(x, y));
-  x *= scale; y *= scale;
-  const along = (f.iz+0.5+0.45*Math.sin(t+b))/NZ;
-  const z = bowl ? S.bowlDepth + 0.15 + 3.3*along : DEPTH*along;
-  const pulse = 0.5 + 0.5*Math.sin(phase*(1.32+seed*0.85) + b + k*z);
-  ev.dx = x-f.p[0]; ev.dy = y-f.p[1]; ev.dz = z-f.z;
-  ev.I = 0.2*pulse**9*(0.4+seed);
-  ev.a = b + 0.32*Math.sin(t);
+/* Targets have their own trajectories. Compute them once, so even lamps
+   with different audio delays agree on the exact same point in space. */
+const fireflies = [];
+function moveFireflies(phase, k, arms){
+  const bowl = S.shape === 'bowl';
+  const count = Math.max(3, Math.min(Math.round(DEPTH*(0.9+0.5*arms)), Math.floor(fixtures.length/7)));
+  const swing = Math.min(2, S.amp*fx.amp);
+  const span = bowl ? 3.3 : DEPTH-0.8;
+  const travel = Math.min(1.65, span*0.24)*swing;
+  for(let i=0; i<count; i++){
+    const fly = fireflies[i] || (fireflies[i] = {});
+    const a = TAU*fract((i+1)*0.618034), b = TAU*fract((i+1)*0.414214);
+    const seed = fract((i+1)*0.754878);
+    const t = phase*(0.46 + 0.36*seed);
+    const radius = (bowl ? 1.72 : 1.04)*Math.sqrt(fract((i+1)*0.324718));
+    const x = radius*Math.cos(a) + swing*(0.48*Math.sin(t+b)+0.11*Math.sin(2.8*t+a));
+    const y = radius*Math.sin(a) + swing*(0.39*Math.cos(1.17*t+a)+0.11*Math.sin(3*t+b));
+    const scale = Math.min(1, (bowl ? 2.7 : 1.6)/Math.hypot(x, y));
+    const drift = 0.84*Math.sin(0.71*t+a)+0.16*Math.sin(1.31*t+b);
+    const along = (i+0.5)/count*(span-2*travel) + travel*(1+drift);
+    fly.x = x*scale; fly.y = y*scale;
+    fly.z = (bowl ? S.bowlDepth+0.2 : 0.4) + along;
+    const pulse = 0.5 + 0.5*Math.sin(phase*(0.76+seed*0.4) + b + k*span*(i+0.5)/count);
+    fly.light = pulse**4;
+    fly.color = b+0.32*Math.sin(t);
+  }
+  fireflies.length = count;
+}
+function smoothGate(x){
+  x = Math.max(0, Math.min(1, x));
+  return x*x*(3-2*x);
+}
+/* Prefer nearby, bright targets. A stable bias per lamp and target spreads
+   handoffs over time and draws support from several rows and sides. The
+   upward-facing bowl needs less penalty for distance along its vertical axis. */
+function fireflyAim(f){
+  const axial = S.shape==='bowl' ? 0.09 : 0.65;
+  let best = Infinity, second = Infinity, target;
+  for(let i=0; i<fireflies.length; i++){
+    const fly = fireflies[i];
+    const dx = fly.x-f.p[0], dy = fly.y-f.p[1], dz = fly.z-f.z;
+    const bias = fract(f.rnd*(i+1)*13.17);
+    const cost = axial*dz*dz + 0.14*(dx*dx+dy*dy) + 3.4*bias - 1.4*fly.light;
+    if(cost < best){ second = best; best = cost; target = fly; }
+    else if(cost < second) second = cost;
+  }
+  ev.dx = target.x-f.p[0]; ev.dy = target.y-f.p[1]; ev.dz = target.z-f.z;
+  // Black out before redirecting a lamp. Other lamps keep tracking the same point.
+  const fade = smoothGate((second-best-0.12)/0.85);
+  ev.I = 0.095*target.light*fade*smoothGate((6-best)/3);
+  ev.a = target.color;
 }
 
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
   if(mode === 'firefly'){
-    fireflyAim(f, ph, k, arms);
+    fireflyAim(f);
     return;
   } else if(mode === 'silk'){
     // Stagger the aim along z within each row so the crossing points trace a continuous fold.
@@ -276,6 +306,9 @@ function computeBeams(ph){
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
     : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
     : Math.pow(12 / colCount, 0.8));
+  if(auto ? AUTO.cur === 'firefly' || AUTO.next === 'firefly' : modes.includes('firefly')){
+    moveFireflies(ph, k, arms);
+  }
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){

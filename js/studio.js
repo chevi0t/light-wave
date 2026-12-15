@@ -7,7 +7,7 @@ const looks = [
   {name:'Halo', mode:'sphere', color:'frost', shape:'box', rows:7, speed:0.35, lambda:4, amp:1.2, mist:0.4, exposure:1.4, bloom:1.5, width:1.5, angle:1, arms:2},
   {name:'Aurora', mode:'hyper', color:'phase', shape:'bowl', rows:9, speed:0.55, lambda:5, amp:1.25, mist:0.5, exposure:1.8, bloom:1.5, width:2, angle:2, arms:1},
   {name:'Ember', mode:'wings', color:'dusk', shape:'box', rows:6, speed:0.65, lambda:7, amp:1.25, mist:0.48, exposure:1.45, bloom:1.3, width:1.5, angle:1, arms:2},
-  {name:'Fireflies', view:'entrance', grid:'off', mode:'firefly', color:'lime', shape:'cyl', rows:12, speed:0.65, lambda:5, amp:1.3, mist:0.38, exposure:1.55, bloom:2.25, width:6, angle:0.5, arms:1},
+  {name:'Fireflies', view:'side', grid:'off', mode:'firefly', color:'lime', shape:'cyl', rows:12, speed:0.75, lambda:5, amp:1.3, mist:0.38, exposure:1.55, bloom:2.25, width:6, angle:0.5, arms:1},
   {name:'Silk Veil', view:'side', depth:9, grid:'off', mode:'silk', color:'polar', shape:'box', rows:13, speed:0.55, lambda:6, amp:1.45, mist:0.52, exposure:1.4, bloom:1.5, width:6, angle:3.5, arms:1},
   {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1}
 ];
