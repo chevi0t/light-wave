@@ -41,8 +41,9 @@ function pickColor(a, f){
 }
 const exTmp = [0,0,0];
 const amb = [0,0,0];
-function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
+function writeInst(k, px,py,pz, dx,dy,dz, r,g,b, focused){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
+  inst[k*STRIDE+13] = focused ? l : 0;
   let L, nx, ny, nz = 0;
   if(S.shape === 'bowl'){
     /* the dish below the rim is convex, so the ray leaves it once: through the side, or over the rim into the open */
@@ -84,10 +85,60 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   amb[0]+=r; amb[1]+=g; amb[2]+=b;
 }
 const ev = {dx:0, dy:0, dz:0, I:1, a:0};
+/* Lamps at the same depth share a small set of wandering targets. Use stable
+   seeds and a common motion envelope so even delayed audio can't split a focus. */
+function fireflyAim(f, phase, k, arms){
+  const groups = Math.max(1, Math.round(colCount*arms/40));
+  const id = 1 + f.iz*23 + Math.floor(f.per/2)%groups;
+  const a = TAU*fract(id*0.618034), b = TAU*fract(id*0.414214);
+  const seed = fract(Math.sin(id*34.17)*43758.545);
+  const t = phase*(0.48 + 0.43*seed);
+  const bowl = S.shape==='bowl';
+  const swing = Math.min(S.amp*fx.amp,2)*0.21;
+  const r = (bowl ? 2.4 : 1.47)*Math.sqrt(fract(id*0.324718));
+  let x = r*Math.cos(a) + swing*(Math.sin(t+b)+0.23*Math.sin(2.8*t+a));
+  let y = r*Math.sin(a)*0.82 + swing*(Math.cos(1.17*t+a)+0.29*Math.sin(3*t+b));
+  const scale = Math.min(1, (bowl ? 2.9 : 1.65)/Math.hypot(x, y));
+  x *= scale; y *= scale;
+  const along = (f.iz+0.5+0.45*Math.sin(t+b))/NZ;
+  const z = bowl ? S.bowlDepth + 0.15 + 3.3*along : DEPTH*along;
+  const pulse = 0.5 + 0.5*Math.sin(phase*(1.32+seed*0.85) + b + k*z);
+  ev.dx = x-f.p[0]; ev.dy = y-f.p[1]; ev.dz = z-f.z;
+  ev.I = 0.2*pulse**9*(0.4+seed);
+  ev.a = b + 0.32*Math.sin(t);
+}
+
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
-  if(mode === 'iris'){
+  if(mode === 'firefly'){
+    fireflyAim(f, ph, k, arms);
+    return;
+  } else if(mode === 'silk'){
+    // Stagger the aim along z within each row so the crossing points trace a continuous fold.
+    const bowl = S.shape==='bowl';
+    const strand = Math.floor(f.per/2)%arms;
+    const offset = (strand - (arms-1)*0.5)/arms;
+    const stagger = fract((f.per + 0.5)*0.618034);
+    const u = bowl ? DEPTH*(f.iz+stagger)/NZ : z + 0.3*(stagger-0.5);
+    const a = k*u - ph*0.6 + offset*2.25;
+    const fold = a + 0.54*Math.sin(a*1.6+ph*0.78);
+    const swing = Math.min(1.7,A);
+    const x = swing*(0.43*Math.cos(fold)+0.12*Math.sin(3.1*a+ph)+0.46*offset);
+    const y = swing*(0.52*Math.sin(fold)+0.12*Math.sin(2*a-ph*0.42)+0.38*offset);
+    const envelope = Math.sin(Math.PI*u/DEPTH);
+    const depth = u + envelope*Math.sin(1.55*a+ph*0.37)*Math.min(0.56, 0.87/k);
+    ev.dx = x-p[0]; ev.dy = y-p[1]; ev.dz = depth-z;
+    if(bowl){
+      ev.dx = (depth-DEPTH/2)*0.72-p[0]; ev.dy = x-p[1]; ev.dz = S.bowlDepth+1.35+y-z;
+    }
+    const fromTop = Math.min(1,Math.max(0,(p[1]+0.3)*0.5));
+    // A brighter bank above the audience casts long folds. Keep both walls active in two-sided rooms.
+    const weight = S.shape === 'box' && S.faces !== 'lr' ? (f.face === 3 ? 1.7 : f.face === 2 ? 0.6 : 0.1) : 1;
+    ev.I = weight*(bowl ? 1 : 0.15 + 0.6*fromTop**3)*(0.83+0.14*Math.cos(a*2+ph));
+    ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
+    return;
+  } else if(mode === 'iris'){
     /* Rotate a set of luminous sectors with depth. Every ray grazes the central aperture. */
     const spin = f.phi + 0.38*k*z - 0.55*ph;
     const ripple = arms*spin;
@@ -219,12 +270,7 @@ let autoT = 0;                       /* clock for the slow beam-angle drift, in 
 const AUTO_FADE = 10;
 const AUTO = {cur:'helix', next:null, t:0, w:0};
 function computeBeams(ph){
-  const k = TAU / S.lambda, arms = S.arms;
-  const layer = S.mix === 'sum' && S.auto === 'off';
-  const fireflies = layer && S.modes.includes('firefly'), silk = layer && S.modes.includes('silk');
-  const modes = layer ? S.modes.filter(m => m!=='firefly' && m!=='silk') : S.modes;
-  const nm = modes.length;
-  beginAtmosphere(ph);
+  const k = TAU / S.lambda, arms = S.arms, modes = S.modes, nm = modes.length;
   const style = AU.src !== 'off' ? S.reactStyle : 'whole';
   const split = S.mix === 'split' && nm > 1, auto = S.auto === 'on';
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
@@ -234,16 +280,14 @@ function computeBeams(ph){
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
-    let dx, dy, dz, I, a;
+    let dx, dy, dz, I, a, focused = false;
     reactAt(f, style);
     const A = S.amp * rx.amp;
-    const mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
-      : split ? modes[(f.iz + f.per) % nm] : nm===1 ? modes[0] : null;
-    if(fireflies || mode==='firefly') focusLamp(f, ph, k, arms);
-    if(silk || mode==='silk') feedSilk();
-    if((!nm && !auto) || mode==='firefly' || mode==='silk') continue;
-    if(mode){
+    if(auto || nm === 1 || split){
+      const mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
+        : modes[split ? (f.iz + f.per) % nm : 0];
       evalMode(mode, f, ph, k, A, arms);
+      focused = mode === 'silk' || mode === 'firefly';
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */
@@ -258,7 +302,7 @@ function computeBeams(ph){
     }
     I *= power * rx.gain;
     pickColor(a, f);
-    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I);
+    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I, focused);
   }
   instCount = n;
   const s = 1 / Math.max(n, 1);

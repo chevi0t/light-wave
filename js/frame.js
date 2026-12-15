@@ -106,8 +106,6 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
   if(instCount) drawBeams(vp, eye, right, up, L);
-  if(focusCount) drawFireflies(vp, eye, right, up, L);
-  if(silkCount) drawSilk(vp, eye, L);
   gl.disable(gl.BLEND);
 
   /* haze: quarter-size blur added back before tone mapping */

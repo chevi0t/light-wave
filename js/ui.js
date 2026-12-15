@@ -79,7 +79,6 @@ function syncDesc(){
   } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
-      : S.modes.some(m=>m==='firefly' || m==='silk') ? '蛍と薄絹は独立した光として重なります。'
       : '各パターンの振り角を足し合わせ、明るさは掛け合わせています。');
   $('#desc').textContent = t;
 }

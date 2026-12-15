@@ -11,7 +11,7 @@ gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 
 const instBuf = gl.createBuffer();
 gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
 gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
-[[1,3,0],[2,3,3],[3,1,6],[4,3,7],[5,3,10]].forEach(([loc, size, off]) => {
+[[1,3,0],[2,3,3],[3,1,6],[4,3,7],[5,3,10],[6,1,13]].forEach(([loc, size, off]) => {
   gl.enableVertexAttribArray(loc);
   gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE*4, off*4);
   gl.vertexAttribDivisor(loc, 1);

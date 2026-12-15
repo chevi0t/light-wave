@@ -7,8 +7,8 @@ let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
 const S = {grid:'on', exposure:1, bloom:1, width:4, modes:['helix'], mix:'single', auto:'off', autoInt:30, colorDrift:'off', follow:'normal', reactStyle:'whole', beatLead:50, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false, vocal:false}, chorus:'on', angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
 const DESC = {
-  firefly:'数灯ずつがひとつの焦点を追い、蛍のように漂いながら明滅します。条数で群れの密度を変えられます。',
-  silk:'風を受けた薄絹のように、透き通った光のひだが揺れます。条数で枚数、波長でひだの間隔を変えられます。',
+  firefly:'複数のスポットが同じ点を追い、光が重なる位置が蛍のように漂いながら明滅します。条数で群れの密度を変えられます。',
+  silk:'奥行きに沿ってスポットの向きをずらし、ビームが重なる位置を波打たせます。横から見ると、光のひだがよく見えます。',
   iris:'花びらのように重なる光が、中心の暗がりを囲んでゆっくり開閉します。',
   braid:'逆向きに進む光の束が、編み目を描きながら交差します。',
   helix:'各断面のスポットが1点に集光し、焦点が奥へ向かってらせんを描きます。',
@@ -57,7 +57,7 @@ const arcCols = () => S.shape === 'bowl' ? Math.min(5 * S.rows, 62) : Math.min(4
 let colCount = 12;                   /* columns in use, for the brightness balance */
 let fixtures = [];
 const MAXI = 4 * NC * nzFor(MAX_DEPTH);   /* the bowl needs far fewer */
-const STRIDE = 13;
+const STRIDE = 14; // origin, direction, length, RGB, wall normal, lens focus distance
 const inst = new Float32Array(MAXI * STRIDE);
 let instCount = 0;
 
