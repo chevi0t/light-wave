@@ -1,7 +1,8 @@
 'use strict';
-/* Wires the controls to the settings object and starts the loop. Loaded last. */
+/* Wires the controls to the settings object and starts the loop. */
 
 const FMT = {
+  exposure:v => (+v).toFixed(2)+'×', bloom:v => Math.round(v*100)+' %', width:v => (+v).toFixed(1)+' cm',
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
   mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', bowlDepth:v => (+v).toFixed(1) + ' m',
   bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', beatLead:v => v + ' ms', autoInt:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
@@ -53,7 +54,7 @@ function applyDepth(){
   if(curView) setView(curView, false); else { goal = null; cam.t[2] *= DEPTH/old; }
 }
 const angleOut = $('#angle-o');
-const NAMES = {helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
+const NAMES = {firefly:'蛍', silk:'薄絹', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
 const ALL_MODES = modeBoxes.map(b => b.dataset.mode);
 function syncModes(changed){
@@ -135,13 +136,22 @@ $('#tap').addEventListener('pointerdown', e => { e.preventDefault(); tapBeat(); 
 $('#tap').addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); tapBeat(); } });
 document.addEventListener('keydown', e => { if((e.key === 't' || e.key === 'T') && !e.repeat && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) tapBeat(); });
 const playBtn = $('#play');
-function setPlaying(on){ S.playing = on; if(AU.ctx){ if(on) AU.ctx.resume(); else AU.ctx.suspend(); } playBtn.textContent = on ? '停止' : '再生'; playBtn.setAttribute('aria-label', on ? '一時停止' : '再生'); }
+function setPlaying(on){
+  S.playing = on;
+  if(AU.ctx){ if(on) AU.ctx.resume(); else AU.ctx.suspend(); }
+  playBtn.firstElementChild.dataset.icon = on ? 'pause' : 'play';
+  if(typeof drawIcons==='function') drawIcons();
+  $('#live').textContent = on ? 'LIVE' : 'PAUSED';
+  $('#live').classList.toggle('paused', !on);
+  if(AU.src==='file'){
+    if(on && songEl.paused) playTrack();
+    if(!on && !songEl.paused) songEl.pause();
+  }
+  playBtn.title = on ? '一時停止' : '再生';
+  playBtn.setAttribute('aria-label', playBtn.title);
+  redraw = true;
+}
 playBtn.addEventListener('click', () => setPlaying(!S.playing));
-const settings = $('#settings'), toggle = $('#toggle');
-function setOpen(open){ settings.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); toggle.textContent = open ? '閉じる' : '調整'; }
-toggle.addEventListener('click', () => setOpen(settings.hidden));
-setOpen(window.innerWidth >= 900);
-
 /* colour wheel laid out like a painter's wheel: yellow at the top, green right, blue lower right,
    purple at the bottom, red left; hue around the rim, white at the centre */
 const wheel = $('#wheel'), wdot = $('#wheel-dot'), colorOut = $('#color-o');
@@ -162,9 +172,11 @@ function hueAt(x, y){ return turnToHue(((Math.atan2(x, -y) / TAU) % 1 + 1) % 1);
 })();
 const hex2 = v => Math.round(v*255).toString(16).padStart(2, '0');
 function syncColor(){
+  redraw = true;
   setLightColor();
   const a = hueToTurn(S.hue) * TAU, hexs = '#' + lightCol.map(hex2).join('');
   wdot.style.left = 50 + 50*S.sat*Math.sin(a) + '%'; wdot.style.top = 50 - 50*S.sat*Math.cos(a) + '%';
+  document.documentElement.style.setProperty('--single',hexs);
   wdot.style.background = hexs; colorOut.textContent = hexs.toUpperCase();
   wheel.setAttribute('aria-valuetext', '色相 ' + Math.round(S.hue*360) + '°、彩度 ' + Math.round(S.sat*100) + '%');
 }

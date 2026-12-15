@@ -1,6 +1,13 @@
 'use strict';
 /* GLSL sources and program setup. BEAM_FS holds the mist scattering model. */
 
+/* A focused lamp images its aperture onto the target with residual angular spread.
+   Use the same radius for the enclosing quad, scattering and the footprint on a wall. */
+const BEAM_RADIUS = `
+float beamRadius(float t, float focus){
+  if(focus <= 0.) return u_r0 + u_tan*t;
+  return max(0.002, length(vec2(u_r0*(1. - t/focus), u_tan*t)));
+}`;
 const INST_IN = `
 layout(location=0) in vec2 a_q;
 layout(location=1) in vec3 i_p;
@@ -8,34 +15,39 @@ layout(location=2) in vec3 i_d;
 layout(location=3) in float i_len;
 layout(location=4) in vec3 i_col;
 layout(location=5) in vec3 i_n;
-uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_open;`;
+layout(location=6) in float i_focus;
+uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_open;
+${BEAM_RADIUS}`;
 const BEAM_VS = `#version 300 es
 precision highp float;${INST_IN}
-out vec3 v_w; out float v_end; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
+out vec3 v_w; out float v_offset; out float v_end; flat out float v_focus; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
 void main(){
   /* the cone meets a wall in a slanted ellipse, not at a square end: run the quad on past the
      axis' hit point so the fragment shader can trim each pixel against the room itself */
-  float rEnd = u_r0 + u_tan*i_len;
+  v_focus = i_focus;
+  float rEnd = beamRadius(i_len, i_focus);
   bool wall = dot(i_n, i_n) > 0.5, gate = !wall && u_open < 0.5;   /* gate: leaves through the open entrance */
   float cosi = abs(dot(i_d, gate ? vec3(0,0,1) : i_n));
   float over = wall || gate ? rEnd*(1. + min(sqrt(max(1. - cosi*cosi, 0.))/max(cosi, 0.03), 12.)) + (gate ? 0.6/max(cosi, 0.2) : 0.) : 0.;
   float tl = (a_q.x*0.5+0.5) * (i_len + over);
   /* beams that hit no wall (into the open) fade out over their last stretch instead of ending square */
   v_end = u_open > 0.5 && dot(i_n, i_n) < 0.5 ? tl/max(i_len, 1e-3) : 0.;
-  float r = u_r0 + u_tan*tl;
+  float r = beamRadius(tl, i_focus);
   vec3 side = cross(i_d, u_cam - i_p);
   float sl = length(side);
   side = sl > 1e-4 ? side/sl : vec3(0.);
-  vec3 w = i_p + i_d*tl + side*a_q.y*r;
+  v_offset = a_q.y*r;
+  vec3 w = i_p + i_d*tl + side*v_offset;
   v_w = w; v_p = i_p; v_d = i_d; v_col = i_col;
   gl_Position = dot(i_col, vec3(1.)) < 1e-4 ? vec4(2.,2.,2.,1.) : u_vp*vec4(w,1.);
 }`;
 const BEAM_FS = `#version 300 es
 precision highp float;
-in vec3 v_w; in float v_end; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
+in vec3 v_w; in float v_offset; in float v_end; flat in float v_focus; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
 uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_sigma; uniform float u_dens; uniform float u_time; uniform float u_gain;
 uniform int u_shape; uniform vec3 u_room; uniform float u_rad;
 out vec4 o;
+${BEAM_RADIUS}
 /* Share of the lit chord (centre w, half length c along the view ray e) that lies inside the room
    across one surface, h = signed distance into the room, n = its inward normal. */
 float keep(float h, vec3 n, vec3 e, float c, float soft){ return clamp(0.5 + h/(2.*c*abs(dot(e, n)) + soft), 0., 1.); }
@@ -68,10 +80,14 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
 void main(){
   vec3 rel = v_w - v_p;
   float tl = dot(rel, v_d);
-  float r = u_r0 + u_tan*tl;
-  float s = length(rel - v_d*tl) / r;
+  float r = beamRadius(tl, v_focus);
+  /* Filter a narrow waist over the pixel footprint. The 1/r falloff below
+     preserves the integrated brightness as the apparent width changes. */
+  float pixel = length(vec2(dFdx(v_offset), dFdy(v_offset)));
+  if(v_focus > 0.) r = length(vec2(r, 0.85*pixel));
+  float s = abs(v_offset) / r;
   if(s >= 1.) discard;
-  float prof = pow(1. - s*s, 1.5);                 /* chord through a soft-edged cone */
+  float prof = pow(1. - s*s, 1.5) * (0.8 + 1.6*exp(-s*s*44.));                 /* chord through a soft-edged cone */
   vec3 toCam = u_cam - v_w;
   float dc = length(toCam);
   float cosT = dot(v_d, toCam/dc);
@@ -99,7 +115,7 @@ void main(){
   float ul = length(u);
   u = ul > 1e-3 ? u/ul : normalize(cross(i_n, vec3(0.31,0.52,0.79)));
   vec3 v = cross(i_n, u);
-  float r = u_r0 + u_tan*i_len;
+  float r = beamRadius(i_len, i_focus);
   vec3 w = hit + i_n*0.004 + u*a_q.x*r/cosi + v*a_q.y*r;
   float fall = u_r0/r;
   v_q = a_q; v_col = i_col * fall*fall*cosi;
@@ -120,7 +136,7 @@ void main(){
   float lum = clamp(dot(i_col, vec3(0.34)), 0., 1.);
   float size = 0.045 + 0.24*facing*lum;
   vec3 w = i_p + (u_right*a_q.x + u_up*a_q.y)*size;
-  v_q = a_q; v_col = vec3(0.020,0.025,0.034) + i_col*(0.25 + 5.*facing);
+  v_q = a_q; v_col = vec3(0.003,0.004,0.006) + i_col*(0.8 + 5.*facing);
   gl_Position = u_vp*vec4(w,1.);
 }`;
 const GLOW_FS = `#version 300 es
@@ -169,6 +185,7 @@ precision highp float; in vec2 v_uv; uniform sampler2D u_scene; uniform sampler2
 void main(){
   vec3 c = texture(u_scene, v_uv).rgb + texture(u_bloom, v_uv).rgb*u_bloomK;
   c = 1. - exp(-c*u_expo);
+  c = smoothstep(vec3(0.),vec3(1.), c)*0.4 + 0.6*c;
   c = pow(c, vec3(1./2.2));
   vec2 q = v_uv - 0.5; c *= 1. - u_vig*dot(q,q);
   float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453);

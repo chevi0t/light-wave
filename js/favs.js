@@ -4,7 +4,7 @@
    Loaded after ui.js: it reuses the controls' own wiring to apply a snapshot. */
 
 /* the settings a favourite holds: everything shown in the dock except sound input, volume and play/pause */
-const FAV_KEYS = ['modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'reactStyle', 'beatLead', 'chorus', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
+const FAV_KEYS = ['grid', 'exposure', 'bloom', 'width', 'modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'reactStyle', 'beatLead', 'chorus', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
   'angle', 'arms', 'faces', 'rows', 'color', 'hue', 'sat', 'depth', 'shape', 'bowlDepth', 'bowlShape'];
 const FAV_STORE = 'light-wave.favs';
 const FAV_DEFAULT = JSON.parse(JSON.stringify(snapshot()));   /* the start-up settings, so a link only carries what differs */
@@ -37,7 +37,7 @@ function applySnapshot(o){
       el.value = v; S[k] = +el.value;            /* the slider clamps and snaps it to its step */
       $('#' + k + '-o').textContent = FMT[k](el.value);
     } else {
-      const group = document.querySelector('.seg [data-key="' + k + '"]'), b = group && group.querySelector('[data-val="' + v + '"]');
+      const group = document.querySelector('.seg [data-key="' + k + '"]'), b = group && [...group.querySelectorAll('button')].find(el => el.dataset.val === v);
       if(!b) continue;
       S[k] = v;
       group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
@@ -50,7 +50,7 @@ function applySnapshot(o){
   applyMix();
   applyAuto();
   syncColor();
-  if(o.view && document.querySelector('[data-view="' + o.view + '"]')) setView(o.view, false);
+  if(!o.cam && o.view && [...document.querySelectorAll('[data-view]')].some(el => el.dataset.view === o.view)) setView(o.view, false);
   else if(o.cam && [o.cam.yaw, o.cam.pitch, o.cam.dist].every(Number.isFinite) && Array.isArray(o.cam.t) && o.cam.t.length === 3 && o.cam.t.every(Number.isFinite)){
     /* glide there, the short way round */
     const yaw = cam.yaw + ((((o.cam.yaw - cam.yaw) % TAU) + 3*Math.PI) % TAU - Math.PI);
@@ -82,8 +82,8 @@ async function share(o, name){
     try { await navigator.share({title:'LIGHT-wave' + (name ? '：' + name : ''), url}); return; }
     catch(e){ if(e.name === 'AbortError') return; }
   }
-  try { await navigator.clipboard.writeText(url); favMsg('共有リンクをコピーしました。開くと同じ設定で表示されます。'); }
-  catch(e){ favMsg('共有リンク（コピーしてお使いください）：', url); }
+  try { await navigator.clipboard.writeText(url); toast('共有リンクをコピーしました'); }
+  catch(e){ showPanel('saved'); favMsg('共有リンク（コピーしてお使いください）：', url); }
 }
 
 /* ---------- favourites kept in this browser ---------- */
@@ -112,7 +112,7 @@ function renderFavs(){
     const li = document.createElement('li');
     const load = document.createElement('button'); load.type = 'button'; load.className = 'favload'; load.textContent = f.name;
     load.title = '「' + f.name + '」を呼び出す';
-    load.addEventListener('click', () => { applySnapshot(f.s); favMsg('「' + f.name + '」を呼び出しました。'); });
+    load.addEventListener('click', () => { applySnapshot({...FAV_DEFAULT, ...f.s}); favMsg('「' + f.name + '」を呼び出しました。'); });
     const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'favicon'; sh.textContent = '共有';
     sh.setAttribute('aria-label', '「' + f.name + '」の共有リンク');
     sh.addEventListener('click', () => share(f.s, f.name));
@@ -148,7 +148,7 @@ function saveFav(name){
   renderFavs(); openForm(false);
   favMsg(at >= 0 ? '「' + name + '」を今の設定で上書きしました。' : '「' + name + '」を保存しました。');
 }
-$('#fav-save').addEventListener('click', () => openForm(favForm.hidden));
+
 favForm.addEventListener('submit', e => { e.preventDefault(); saveFav(favName.value); });
 $('#fav-cancel').addEventListener('click', () => openForm(false));
 $('#fav-share').addEventListener('click', () => share(snapshot(), ''));
@@ -159,10 +159,10 @@ function readHash(){
   const p = new URLSearchParams(location.hash.slice(1)), s = p.get('s');
   if(!s) return;
   const o = decodeSnap(s);
-  history.replaceState(null, '', location.pathname + location.search);   /* the settings can be changed from here on */
+  history.replaceState(null, '', location.href.split('#')[0]);   /* the settings can be changed from here on */
   if(!o){ favMsg('共有リンクの設定を読み取れませんでした。'); return; }
   const name = (p.get('n') || '').slice(0, 40);
-  applySnapshot(o);
+  applySnapshot({...FAV_DEFAULT, ...o});
   const msg = '共有された設定' + (name ? '「' + name + '」' : '') + 'で表示しています。';
   clearTimeout(favTimer);
   favStatus.replaceChildren(msg + ' ');
@@ -170,5 +170,3 @@ function readHash(){
   b.addEventListener('click', () => { openForm(true); if(name) favName.value = name; favName.select(); favStatus.hidden = true; });
   favStatus.append(b); favStatus.hidden = false;
 }
-readHash();
-window.addEventListener('hashchange', readHash);

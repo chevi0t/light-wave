@@ -13,8 +13,22 @@ setLightColor();
 const colTmp = [0,0,0];
 const PRIMARY = [[1.8,0.09,0.05], [0.09,1.8,0.14], [0.09,0.22,1.8]];   /* red, green, blue: three neighbours add up to white */
 const primaryOf = f => (f.iz + f.per) % 3;
+/* Linear RGB stops, interpolated across a moving wave. */
+const PALETTES = {
+  lime:[[0.005,1,0.35],[0.48,1.15,0.018],[1,1,0.015],[1.4,0.5,0.004]],
+  polar:[[0.008,1.45,0.43],[0.003,0.72,1],[0.13,0.04,1.3],[0.95,0.03,1.1]],
+  neon:[[0.002,0.95,1.8],[0.026,0.055,1.9],[0.48,0.004,1.65],[1.7,0.004,0.55]],
+  tide:[[0.005,0.05,1.3],[0.002,0.58,1.4],[0.006,1.3,0.68],[0.33,1.4,0.78]],
+  dusk:[[0.17,0.004,0.75],[1.2,0.012,0.36],[1.8,0.14,0.013],[1.6,0.8,0.09]],
+  frost:[[0.04,0.26,1],[0.31,0.73,1.25],[0.72,1.1,1.45],[1.2,1.3,1.4]]
+};
 function pickColor(a, f){
-  if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
+  const palette = PALETTES[S.color];
+  if(palette){
+    const t = 1.5 + 1.5*Math.sin(a), j = Math.min(2, Math.floor(t));
+    for(let i=0; i<3; i++) colTmp[i] = palette[j][i] + (palette[j+1][i] - palette[j][i])*(t-j);
+  }
+  else if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
   else if(S.color === 'phase') hsv(a / TAU, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
   else { colTmp[0]=lightCol[0]; colTmp[1]=lightCol[1]; colTmp[2]=lightCol[2]; }
   /* サビ: a single colour opens up into the wave's hues */
@@ -27,8 +41,9 @@ function pickColor(a, f){
 }
 const exTmp = [0,0,0];
 const amb = [0,0,0];
-function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
+function writeInst(k, px,py,pz, dx,dy,dz, r,g,b, focused){
   const l = Math.hypot(dx,dy,dz) || 1; dx/=l; dy/=l; dz/=l;
+  inst[k*STRIDE+13] = focused ? l : 0;
   let L, nx, ny, nz = 0;
   if(S.shape === 'bowl'){
     /* the dish below the rim is convex, so the ray leaves it once: through the side, or over the rim into the open */
@@ -70,10 +85,108 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b){
   amb[0]+=r; amb[1]+=g; amb[2]+=b;
 }
 const ev = {dx:0, dy:0, dz:0, I:1, a:0};
+/* Targets have their own trajectories. Compute them once, so even lamps
+   with different audio delays agree on the exact same point in space. */
+const fireflies = [];
+function moveFireflies(phase, k, arms){
+  const bowl = S.shape === 'bowl';
+  const count = Math.max(3, Math.min(Math.round(DEPTH*(0.9+0.5*arms)), Math.floor(fixtures.length/7)));
+  const swing = Math.min(2, S.amp*fx.amp);
+  const span = bowl ? 3.3 : DEPTH-0.8;
+  const travel = Math.min(1.65, span*0.24)*swing;
+  for(let i=0; i<count; i++){
+    const fly = fireflies[i] || (fireflies[i] = {});
+    const a = TAU*fract((i+1)*0.618034), b = TAU*fract((i+1)*0.414214);
+    const seed = fract((i+1)*0.754878);
+    const t = phase*(0.46 + 0.36*seed);
+    const radius = (bowl ? 1.72 : 1.04)*Math.sqrt(fract((i+1)*0.324718));
+    const x = radius*Math.cos(a) + swing*(0.48*Math.sin(t+b)+0.11*Math.sin(2.8*t+a));
+    const y = radius*Math.sin(a) + swing*(0.39*Math.cos(1.17*t+a)+0.11*Math.sin(3*t+b));
+    const scale = Math.min(1, (bowl ? 2.7 : 1.6)/Math.hypot(x, y));
+    const drift = 0.84*Math.sin(0.71*t+a)+0.16*Math.sin(1.31*t+b);
+    const along = (i+0.5)/count*(span-2*travel) + travel*(1+drift);
+    fly.x = x*scale; fly.y = y*scale;
+    fly.z = (bowl ? S.bowlDepth+0.2 : 0.4) + along;
+    const pulse = 0.5 + 0.5*Math.sin(phase*(0.76+seed*0.4) + b + k*span*(i+0.5)/count);
+    fly.light = pulse**4;
+    fly.color = b+0.32*Math.sin(t);
+  }
+  fireflies.length = count;
+}
+function smoothGate(x){
+  x = Math.max(0, Math.min(1, x));
+  return x*x*(3-2*x);
+}
+/* Prefer nearby, bright targets. A stable bias per lamp and target spreads
+   handoffs over time and draws support from several rows and sides. The
+   upward-facing bowl needs less penalty for distance along its vertical axis. */
+function fireflyAim(f){
+  const axial = S.shape==='bowl' ? 0.09 : 0.65;
+  let best = Infinity, second = Infinity, target;
+  for(let i=0; i<fireflies.length; i++){
+    const fly = fireflies[i];
+    const dx = fly.x-f.p[0], dy = fly.y-f.p[1], dz = fly.z-f.z;
+    const bias = fract(f.rnd*(i+1)*13.17);
+    const cost = axial*dz*dz + 0.14*(dx*dx+dy*dy) + 3.4*bias - 1.4*fly.light;
+    if(cost < best){ second = best; best = cost; target = fly; }
+    else if(cost < second) second = cost;
+  }
+  ev.dx = target.x-f.p[0]; ev.dy = target.y-f.p[1]; ev.dz = target.z-f.z;
+  // Black out before redirecting a lamp. Other lamps keep tracking the same point.
+  const fade = smoothGate((second-best-0.12)/0.85);
+  ev.I = 0.095*target.light*fade*smoothGate((6-best)/3);
+  ev.a = target.color;
+}
+
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
-  if(mode === 'helix'){
+  if(mode === 'firefly'){
+    fireflyAim(f);
+    return;
+  } else if(mode === 'silk'){
+    // Stagger the aim along z within each row so the crossing points trace a continuous fold.
+    const bowl = S.shape==='bowl';
+    const strand = Math.floor(f.per/2)%arms;
+    const offset = (strand - (arms-1)*0.5)/arms;
+    const stagger = fract((f.per + 0.5)*0.618034);
+    const u = bowl ? DEPTH*(f.iz+stagger)/NZ : z + 0.3*(stagger-0.5);
+    const a = k*u - ph*0.6 + offset*2.25;
+    const fold = a + 0.54*Math.sin(a*1.6+ph*0.78);
+    const swing = Math.min(1.7,A);
+    const x = swing*(0.43*Math.cos(fold)+0.12*Math.sin(3.1*a+ph)+0.46*offset);
+    const y = swing*(0.52*Math.sin(fold)+0.12*Math.sin(2*a-ph*0.42)+0.38*offset);
+    const envelope = Math.sin(Math.PI*u/DEPTH);
+    const depth = u + envelope*Math.sin(1.55*a+ph*0.37)*Math.min(0.56, 0.87/k);
+    ev.dx = x-p[0]; ev.dy = y-p[1]; ev.dz = depth-z;
+    if(bowl){
+      ev.dx = (depth-DEPTH/2)*0.72-p[0]; ev.dy = x-p[1]; ev.dz = S.bowlDepth+1.35+y-z;
+    }
+    const fromTop = Math.min(1,Math.max(0,(p[1]+0.3)*0.5));
+    // A brighter bank above the audience casts long folds. Keep both walls active in two-sided rooms.
+    const weight = S.shape === 'box' && S.faces !== 'lr' ? (f.face === 3 ? 1.7 : f.face === 2 ? 0.6 : 0.1) : 1;
+    ev.I = weight*(bowl ? 1 : 0.15 + 0.6*fromTop**3)*(0.83+0.14*Math.cos(a*2+ph));
+    ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
+    return;
+  } else if(mode === 'iris'){
+    /* Rotate a set of luminous sectors with depth. Every ray grazes the central aperture. */
+    const spin = f.phi + 0.38*k*z - 0.55*ph;
+    const ripple = arms*spin;
+    const radius = Math.min(f.rxy*0.94, 0.32 + A*(0.65 + 0.18*Math.sin(ripple) + 0.13*Math.cos(k*z-ph)));
+    const theta = f.phi + Math.acos(radius/f.rxy);
+    ev.dx = radius*Math.cos(theta)-p[0]; ev.dy = radius*Math.sin(theta)-p[1];
+    ev.dz = 0.42 + 0.35*Math.sin(ripple);
+    ev.I = 0.025 + 2.9*Math.pow(0.5+0.5*Math.cos(ripple), 5);
+    ev.a = spin + 0.35*Math.sin(k*z-ph);
+  } else if(mode === 'braid'){
+    const dir = f.per%2 ? 1 : -1;
+    const u = k*z - ph, angle = dir*u + TAU*(Math.floor(f.per/2)%arms)/arms;
+    const r = Math.min(A, f.rxy*0.88);
+    ev.dx = r*Math.cos(angle) - p[0]; ev.dy = 0.65*r*Math.sin(angle) - p[1];
+    ev.dz = 0.6*dir*Math.cos(u);
+    ev.I = 0.08 + 1.9*Math.pow(0.5 + 0.5*Math.cos(arms*f.phi - angle), 4);
+    ev.a = dir*1.25 + 0.55*Math.cos(u);
+  } else if(mode === 'helix'){
     const a = ph + k*z + TAU * (f.per % arms) / arms, R = Math.min(A, 1.75);
     ev.dx = R*Math.cos(a) - p[0]; ev.dy = R*Math.sin(a) - p[1]; ev.a = a;
   } else if(mode === 'vortex'){
@@ -96,7 +209,7 @@ function evalMode(mode, f, ph, k, A, arms){
     /* with the three primaries, each colour grazes a slightly different, slowly breathing radius,
        so the white shell splits into shifting rainbow fringes */
     if(S.color === 'rgb') R *= 1 + 0.08*Math.sin(ph*0.7 + primaryOf(f)*TAU/3);
-    const beamR = 0.04 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
+    const beamR = S.width/100 + Math.tan(S.angle*0.5*Math.PI/180) * d * 0.9;       /* keep the beam's inner edge on the sphere */
     const sa = Math.min((R + beamR) / d, 0.98), ca = Math.sqrt(1 - sa*sa);
     const hx = ux/d, hy = uy/d, hz = uz/d;                                   /* toward the centre */
     const el = Math.hypot(hx, hy), e1x = -hy/el, e1y = hx/el;                /* e1 = z × h, e2 = h × e1 */
@@ -193,19 +306,21 @@ function computeBeams(ph){
   const power = (S.shape === 'box' ? Math.pow(3 / S.rows, 0.8) * Math.pow(4 / FACES[S.faces].length, 0.3)
     : S.shape === 'bowl' ? Math.pow(396 / Math.max(fixtures.length, 1), 0.6)
     : Math.pow(12 / colCount, 0.8));
+  if(auto ? AUTO.cur === 'firefly' || AUTO.next === 'firefly' : modes.includes('firefly')){
+    moveFireflies(ph, k, arms);
+  }
   amb[0]=amb[1]=amb[2]=0;
   let n = 0;
   for(let q = 0; q < fixtures.length; q++){
     const f = fixtures[q], p = f.p, nx = f.n[0], ny = f.n[1];
-    let dx, dy, dz, I, a;
+    let dx, dy, dz, I, a, focused = false;
     reactAt(f, style);
     const A = S.amp * rx.amp;
-    if(auto){
-      evalMode(AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur, f, ph, k, A, arms);
-      dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
-    } else if(nm === 1 || split){
-      /* one pattern per fixture; when sharing, fixtures are dealt out in a checkerboard */
-      evalMode(split ? modes[(f.iz + f.per) % nm] : modes[0], f, ph, k, A, arms);
+    if(auto || nm === 1 || split){
+      const mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
+        : modes[split ? (f.iz + f.per) % nm : 0];
+      evalMode(mode, f, ph, k, A, arms);
+      focused = mode === 'silk' || mode === 'firefly';
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */
@@ -220,7 +335,7 @@ function computeBeams(ph){
     }
     I *= power * rx.gain;
     pickColor(a, f);
-    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I);
+    writeInst(n++, p[0],p[1],p[2], dx,dy,dz, colTmp[0]*I, colTmp[1]*I, colTmp[2]*I, focused);
   }
   instCount = n;
   const s = 1 / Math.max(n, 1);

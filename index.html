@@ -5,22 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LIGHT-wave</title>
 <meta name="description" content="ミストが充満した部屋で、壁面の可動スポットライトが描く渦や光のウェーブを3Dで再現するシミュレーター。音楽にも連動します。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Zen+Kaku+Gothic+New:wght@500;700&display=swap" rel="stylesheet">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305070b'/%3E%3Cpath d='M4 22 16 6l12 16M4 10l12 16 12-16' fill='none' stroke='%239bd8ff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2305070b'/%3E%3Cpath d='M4 22 16 6l12 16M4 10l12 16 12-16' fill='none' stroke='%2371f5c2' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+<header class="topbar">
+  <h1><svg viewBox="0 0 40 32" aria-hidden="true"><path d="M2 16v4m6-11v15m6-21v26m6-20v15m6-19v21m6-16v11m6-7v3"/></svg>LIGHT<span>WAVE</span></h1>
+  <div class="actions">
+    <button type="button" id="undo" aria-label="元に戻す" title="元に戻す" disabled><i data-icon="undo"></i></button>
+    <button type="button" id="redo" aria-label="やり直す" title="やり直す" disabled><i data-icon="redo"></i></button>
+    <em></em>
+    <button type="button" id="fav-share" aria-label="共有リンク" title="共有リンク" ><i data-icon="share"></i><span>共有</span></button>
+    <button type="button" id="fav-save" aria-label="今の設定を保存" title="今の設定を保存" aria-expanded="false" aria-controls="fav-form"><i data-icon="bookmark"></i><span>保存</span></button>
+  </div>
+</header>
 <div class="app">
-
 <section class="stage" aria-label="シミュレーション表示">
-  <canvas id="gl" aria-label="ミストが充満した部屋の中で動くスポットライトの3D表示"></canvas>
-  <header class="hud">
-    <h1>LIGHT-wave</h1>
-    <p id="dims"></p>
-    <p id="count"></p>
-  </header>
-  <p class="hint">ドラッグで回転<br>ピンチ／ホイールで拡大</p>
+ <div class="viewport">
+  <canvas id="gl" aria-label="光の3D表示。ドラッグで回転、ピンチまたはホイールで拡大"></canvas>
+  <div class="hud"><span id="live">LIVE</span><span id="lamps"></span></div>
+  <div class="tools">
+    <button type="button" id="capture" aria-label="画像を保存" title="画像を保存" ><i data-icon="camera"></i></button>
+    <button type="button" id="expand" aria-label="全画面" title="全画面" ><i data-icon="expand"></i></button>
+  </div>
+  <p class="hint"><i data-icon="mouse"></i>ドラッグで回転　·　スクロールでズーム</p>
+  <p class="vrmsg" id="vrmsg" role="status" hidden></p>
+  <div class="meter" id="meter" hidden aria-hidden="true"><span><i id="mb"></i>低</span><span><i id="mm"></i>中</span><span><i id="mh"></i>高</span><span><b id="mk"></b>拍</span><span class="vox"><i id="mv"></i>声</span><span class="ex"><b id="mx"></b>サビ</span><p class="bpm" id="mbpm"></p></div>
+  <div id="err" hidden>この端末のブラウザーは WebGL2 に対応していないため、シミュレーションを表示できません。別のブラウザーでお試しください。</div>
+
+ </div>
+ <div class="transport">
+  <div class="playback">
+    <button type="button" id="prev" aria-label="前のプリセット" title="前のプリセット" ><i data-icon="prev"></i></button>
+    <button type="button" id="play" aria-label="一時停止" title="一時停止" ><i data-icon="pause"></i></button>
+    <button type="button" id="next" aria-label="次のプリセット" title="次のプリセット" ><i data-icon="next"></i></button>
+  </div>
+  <div class="nowPlaying"><strong id="current"></strong><small id="detail"></small></div>
   <div class="views" role="group" aria-label="視点">
     <button type="button" data-view="entrance" aria-pressed="true">入口</button>
     <button type="button" data-view="oblique" aria-pressed="false">斜め</button>
@@ -28,17 +48,39 @@
     <button type="button" data-view="side" aria-pressed="false">側面</button>
     <button type="button" id="vr" hidden>VRで見る</button>
   </div>
-  <p class="vrmsg" id="vrmsg" role="status" hidden></p>
-  <div class="meter" id="meter" hidden aria-hidden="true"><span><i id="mb"></i>低</span><span><i id="mm"></i>中</span><span><i id="mh"></i>高</span><span><b id="mk"></b>拍</span><span class="vox"><i id="mv"></i>声</span><span class="ex"><b id="mx"></b>サビ</span><p class="bpm" id="mbpm"></p></div>
-  <div id="err" hidden>この端末のブラウザーは WebGL2 に対応していないため、シミュレーションを表示できません。別のブラウザーでお試しください。</div>
-</section>
 
+  <button type="button" id="orbit" aria-label="自動回転" title="自動回転" aria-pressed="false"><i data-icon="orbit"></i></button>
+ </div>
+</section>
 <section class="dock" aria-label="照明コントロール">
-  <div class="seg mixseg"><span>複数パターンの合成方法</span><div role="group" aria-label="複数パターンの合成方法" data-key="mix">
-    <button type="button" data-val="single" aria-pressed="true">単体</button>
-    <button type="button" data-val="sum" aria-pressed="false">重ね合わせ</button>
-    <button type="button" data-val="split" aria-pressed="false">灯具を分担</button></div></div>
+  <nav aria-label="編集パネル">
+    <button type="button" id="sceneTab" aria-label="シーン" title="シーン" aria-controls="scenes" aria-pressed="true"><i data-icon="layers"></i>シーン</button>
+    <button type="button" id="roomTab" aria-label="光・空間" title="光・空間" aria-controls="room" aria-pressed="false"><i data-icon="sliders"></i>光・空間</button>
+    <button type="button" id="audioTab" aria-label="音楽" title="音楽" aria-controls="music" aria-pressed="false"><i data-icon="music"></i>音楽</button>
+    <button type="button" id="savedTab" aria-label="保存済み" title="保存済み" aria-controls="saved" aria-pressed="false"><i data-icon="bookmark"></i>保存済み</button>
+  </nav>
+  <div class="pane" id="scenes">
+   <div class="section">
+    <div class="heading"><h2>プリセット</h2><button type="button" id="shuffle" aria-label="ランダムに選択" title="ランダムに選択" ><i data-icon="shuffle"></i>ランダム</button></div>
+    <div id="presets" role="group" aria-label="プリセット"></div>
+   </div>
+   <div class="section seg palette">
+    <div class="heading"><h2>カラーパレット</h2><small id="palette-name"></small></div>
+    <div role="group" aria-label="光の色" data-key="color">
+     <button type="button" data-val="neon" title="ネオン" aria-label="ネオン"></button><button type="button" data-val="tide" title="潮流" aria-label="潮流"></button><button type="button" data-val="dusk" title="夕映え" aria-label="夕映え"></button><button type="button" data-val="frost" title="氷晶" aria-label="氷晶"></button><button type="button" data-val="lime" title="蛍火" aria-label="蛍火"></button><button type="button" data-val="polar" title="極光" aria-label="極光"></button><button type="button" data-val="phase" title="位相色" aria-label="位相色"></button><button type="button" data-val="rgb" title="三原色" aria-label="三原色"></button><button type="button" data-val="single" title="単色" aria-label="単色"></button>
+    </div>
+    <div class="color wide off" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
+      <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
+      <button type="button" class="src" id="color-white">白に戻す</button></div>
+    <div class="seg" id="driftbox"><span>単色の動き</span><div role="group" aria-label="単色の動き" data-key="colorDrift">
+      <button type="button" data-val="off" aria-pressed="true">固定</button>
+      <button type="button" data-val="on" aria-pressed="false">ゆっくり漂う</button></div></div>
+
+   </div>
+   <div class="section"><h2>モーション</h2>
   <div class="modes" role="group" aria-label="動作パターン">
+    <label class="chip"><input type="checkbox" id="m-iris" data-mode="iris">光彩</label>
+    <label class="chip"><input type="checkbox" id="m-braid" data-mode="braid">組み紐</label>
     <label class="chip"><input type="checkbox" id="m-helix" data-mode="helix" checked>らせん</label>
     <label class="chip"><input type="checkbox" id="m-vortex" data-mode="vortex">渦</label>
     <label class="chip"><input type="checkbox" id="m-twist" data-mode="twist">ねじれ面</label>
@@ -49,44 +91,79 @@
     <label class="chip"><input type="checkbox" id="m-beat" data-mode="beat">うなり</label>
     <label class="chip"><input type="checkbox" id="m-sphere" data-mode="sphere">中空の球</label>
     <label class="chip"><input type="checkbox" id="m-worm" data-mode="worm">ワームホール</label>
+    <label class="chip"><input type="checkbox" id="m-firefly" data-mode="firefly">蛍</label>
+    <label class="chip"><input type="checkbox" id="m-silk" data-mode="silk">薄絹</label>
   </div>
-  <div class="bar">
-    <button type="button" class="icon" id="play" aria-label="一時停止">停止</button>
-    <p class="desc" id="desc"></p>
-    <button type="button" class="icon" id="toggle" aria-expanded="false" aria-controls="settings">調整</button>
+
+    <p id="desc"></p>
+    <div class="ctl"><label for="speed">速度 <output id="speed-o"></output></label><input type="range" id="speed" min="-2" max="2" step="0.05" value="1"></div>
+    <div class="ctl"><label for="lambda">波長 <output id="lambda-o"></output></label><input type="range" id="lambda" min="2" max="20" step="0.5" value="2.5"></div>
+    <div class="ctl"><label for="amp">振幅・半径 <output id="amp-o"></output></label><input type="range" id="amp" min="0" max="1.8" step="0.05" value="1.3"></div>
+    <div class="ctl"><label for="arms">条数 <output id="arms-o"></output></label><input type="range" id="arms" min="1" max="4" step="1" value="2"></div>
+
+  <div class="seg mixseg"><span>合成方法</span><div role="group" aria-label="合成方法" data-key="mix">
+    <button type="button" data-val="single" aria-pressed="true">単体</button>
+    <button type="button" data-val="sum" aria-pressed="false">重ね合わせ</button>
+    <button type="button" data-val="split" aria-pressed="false">灯具を分担</button></div></div>
+
+    <div class="seg"><span>自動遷移</span><div role="group" aria-label="自動遷移" data-key="auto">
+      <button type="button" data-val="off" aria-pressed="true">オフ</button>
+      <button type="button" data-val="on" aria-pressed="false">指定秒ごとに切り替え</button></div></div>
+    <div class="ctl wide off" id="autobox"><label for="autoInt">切り替えの間隔（10秒かけて移行） <output id="autoInt-o"></output></label><input type="range" id="autoInt" min="15" max="180" step="5" value="30" disabled></div>
+
+   </div>
   </div>
-  <div class="favs" role="group" aria-labelledby="fav-h">
-    <div class="favbar"><span id="fav-h">お気に入り</span>
-      <button type="button" class="src" id="fav-save" aria-expanded="false" aria-controls="fav-form">今の設定を保存</button>
-      <button type="button" class="src" id="fav-share">共有リンク</button></div>
-    <form class="favform" id="fav-form" hidden><input type="text" id="fav-name" maxlength="40" aria-label="お気に入りの名前" autocomplete="off" enterkeyhint="done">
-      <button type="submit" class="src main">保存</button><button type="button" class="src" id="fav-cancel">やめる</button></form>
-    <ul class="favlist" id="fav-list"></ul>
-    <p class="favempty" id="fav-empty">気に入った設定を名前をつけて保存し、ここから呼び出せます。</p>
-    <p class="favstatus" id="fav-status" role="status" hidden></p>
+  <div class="pane" id="room" hidden>
+   <div class="section"><h2>光とミスト</h2>
+    <div class="ctl"><label for="exposure">露出 <output id="exposure-o"></output></label><input type="range" id="exposure" min="0.1" max="3" step="0.05" value="1"></div>
+    <div class="ctl"><label for="bloom">光のにじみ <output id="bloom-o"></output></label><input type="range" id="bloom" min="0" max="3" step="0.05" value="1"></div>
+    <div class="ctl"><label for="width">光源の半径 <output id="width-o"></output></label><input type="range" id="width" min="1" max="6" step="0.5" value="4"></div>
+    <div class="ctl"><label for="mist">ミスト濃度 <output id="mist-o"></output></label><input type="range" id="mist" min="0" max="1" step="0.01" value="0.3"></div>
+    <div class="ctl"><label for="angle">ビーム角 <output id="angle-o"></output></label><input type="range" id="angle" min="0.5" max="16" step="0.5" value="4"></div>
+
+    <div class="seg"><span>ビーム角</span><div role="group" aria-label="ビーム角の変移" data-key="angleAuto">
+      <button type="button" data-val="off" aria-pressed="true">固定</button>
+      <button type="button" data-val="on" aria-pressed="false">ゆるやかに変移</button></div></div>
+    <div class="ctl wide"><label for="period">ビーム角の変移の周期 <output id="period-o"></output></label><input type="range" id="period" min="6" max="60" step="1" value="16"></div>
+
+   </div>
+   <div class="section"><h2>空間</h2>
+    <div class="seg"><span>壁とグリッド</span><div role="group" aria-label="壁とグリッド" data-key="grid">
+      <button type="button" data-val="on" aria-pressed="true">表示</button>
+      <button type="button" data-val="off" aria-pressed="false">非表示</button></div></div>
+    <div class="info"><p id="dims"></p><p id="count"></p></div>
+    <div class="seg"><span>部屋の形</span><div role="group" aria-label="部屋の形" data-key="shape">
+      <button type="button" data-val="box" aria-pressed="true">四角</button>
+      <button type="button" data-val="cyl" aria-pressed="false">円筒</button>
+      <button type="button" data-val="bowl" aria-pressed="false">ボウル</button></div></div>
+    <div class="seg" id="facesbox"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
+      <button type="button" data-val="lr" aria-pressed="false">左右の壁</button>
+      <button type="button" data-val="lrc" aria-pressed="false">＋天井</button>
+      <button type="button" data-val="all" aria-pressed="true">全周4面</button></div></div>
+    <div class="ctl wide"><label for="rows"><span id="rows-l">1面あたりの列数（13列で全面30cmピッチ）</span> <output id="rows-o"></output></label><input type="range" id="rows" min="1" max="13" step="1" value="10"></div>
+    <div class="bowlbox wide" id="bowlbox" hidden>
+      <div class="ctl"><label for="bowlDepth">ボウルの深さ <output id="bowlDepth-o"></output></label><input type="range" id="bowlDepth" min="0.6" max="4.5" step="0.1" value="3"></div>
+      <div class="ctl"><label for="bowlShape">ボウルの形 <output id="bowlShape-o"></output></label><input type="range" id="bowlShape" min="1" max="6" step="0.1" value="2"></div></div>
+    <div class="ctl wide" id="depthbox"><label for="depth">部屋の奥行き <output id="depth-o"></output></label><input type="range" id="depth" min="3" max="20" step="0.5" value="10"></div>
+   </div>
   </div>
+  <div class="pane" id="music" hidden>
+   <div class="section"><h2>音の入力</h2>
+    <input type="file" id="track" accept="audio/*" hidden>
+    <button type="button" id="choose" aria-label="音楽ファイルを開く" title="音楽ファイルを開く" ><i data-icon="music"></i>音楽ファイルを開く</button>
+    <div id="player" hidden><strong id="filename"></strong><audio controls id="song" preload="metadata"></audio></div>
   <div class="audio" role="group" aria-label="音の入力">
     <button type="button" class="src" data-src="off" aria-pressed="true">音なし</button>
     <button type="button" class="src main" data-src="capture" aria-pressed="false">再生中の音を取り込む</button>
     <button type="button" class="src" data-src="mic" aria-pressed="false">マイクで拾う</button>
-    <button type="button" class="src" data-src="four" aria-pressed="false">合成サンプル：4つ打ち</button>
+    <button type="button" class="src" data-src="four" aria-pressed="false">4つ打ち</button>
     <button type="button" class="src" data-src="breaks" aria-pressed="false">ブレイクビーツ</button>
     <button type="button" class="src" data-src="ambient" aria-pressed="false">アンビエント</button>
     <button type="button" class="src" data-src="minimal" aria-pressed="false">ミニマル</button>
     <button type="button" class="src tap" id="tap" title="拍に合わせて3回以上タップすると、テンポと拍の位置を教えられます（キーボードの T でも可）">拍をタップ</button>
   </div>
   <p class="astatus" id="astatus" role="status" hidden></p>
-  <div class="settings" id="settings">
-    <div class="seg"><span>自動遷移</span><div role="group" aria-label="自動遷移" data-key="auto">
-      <button type="button" data-val="off" aria-pressed="true">オフ</button>
-      <button type="button" data-val="on" aria-pressed="false">指定秒ごとに切り替え</button></div></div>
-    <div class="ctl wide off" id="autobox"><label for="autoInt">切り替えの間隔（10秒かけて移行） <output id="autoInt-o"></output></label><input type="range" id="autoInt" min="15" max="180" step="5" value="30" disabled></div>
-    <div class="ctl"><label for="speed">速度 <output id="speed-o"></output></label><input type="range" id="speed" min="-2" max="2" step="0.05" value="1"></div>
-    <div class="ctl"><label for="lambda">波長 <output id="lambda-o"></output></label><input type="range" id="lambda" min="2" max="20" step="0.5" value="2.5"></div>
-    <div class="ctl"><label for="amp">振幅・半径 <output id="amp-o"></output></label><input type="range" id="amp" min="0" max="1.8" step="0.05" value="1.3"></div>
-    <div class="ctl"><label for="mist">ミスト濃度 <output id="mist-o"></output></label><input type="range" id="mist" min="0" max="1" step="0.01" value="0.3"></div>
-    <div class="ctl"><label for="angle">ビーム角 <output id="angle-o"></output></label><input type="range" id="angle" min="2" max="16" step="0.5" value="4"></div>
-    <div class="ctl"><label for="arms">条数 <output id="arms-o"></output></label><input type="range" id="arms" min="1" max="4" step="1" value="2"></div>
+
     <div class="seg"><span>音への反応パターン</span><div role="group" aria-label="音への反応パターン" data-key="reactStyle">
       <button type="button" data-val="whole" aria-pressed="true">全体</button>
       <button type="button" data-val="flash" aria-pressed="false">拍で閃光</button>
@@ -104,38 +181,25 @@
     <div class="seg"><span>サビで派手に</span><div role="group" aria-label="サビで派手に" data-key="chorus">
       <button type="button" data-val="off" aria-pressed="false">オフ</button>
       <button type="button" data-val="on" aria-pressed="true">盛り上がりで明るさ・動き・色を強める</button></div></div>
-    <div class="ctl"><label for="vol">サンプル音量 <output id="vol-o"></output></label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></div>
-    <div class="seg"><span>ビーム角</span><div role="group" aria-label="ビーム角の変移" data-key="angleAuto">
-      <button type="button" data-val="off" aria-pressed="true">固定</button>
-      <button type="button" data-val="on" aria-pressed="false">ゆるやかに変移</button></div></div>
-    <div class="ctl wide"><label for="period">ビーム角の変移の周期 <output id="period-o"></output></label><input type="range" id="period" min="6" max="60" step="1" value="16"></div>
-    <div class="seg"><span>部屋の形</span><div role="group" aria-label="部屋の形" data-key="shape">
-      <button type="button" data-val="box" aria-pressed="true">四角</button>
-      <button type="button" data-val="cyl" aria-pressed="false">円筒</button>
-      <button type="button" data-val="bowl" aria-pressed="false">ボウル</button></div></div>
-    <div class="seg" id="facesbox"><span>スポット設置面</span><div role="group" aria-label="スポット設置面" data-key="faces">
-      <button type="button" data-val="lr" aria-pressed="false">左右の壁</button>
-      <button type="button" data-val="lrc" aria-pressed="false">＋天井</button>
-      <button type="button" data-val="all" aria-pressed="true">全周4面</button></div></div>
-    <div class="ctl wide"><label for="rows"><span id="rows-l">1面あたりの列数（13列で全面30cmピッチ）</span> <output id="rows-o"></output></label><input type="range" id="rows" min="1" max="13" step="1" value="10"></div>
-    <div class="seg"><span>光の色</span><div role="group" aria-label="光の色" data-key="color">
-      <button type="button" data-val="single" aria-pressed="false">単色</button>
-      <button type="button" data-val="phase" aria-pressed="false">位相色</button>
-      <button type="button" data-val="rgb" aria-pressed="true">三原色</button></div></div>
-    <div class="color wide off" id="colorbox"><span class="lbl">単色の色 <output id="color-o"></output></span>
-      <div class="wheelbox"><canvas id="wheel" width="240" height="240" role="slider" tabindex="0" aria-label="光の色（色相は円周、中心ほど白）" aria-valuetext=""></canvas><i id="wheel-dot" aria-hidden="true"></i></div>
-      <button type="button" class="src" id="color-white">白に戻す</button></div>
-    <div class="seg" id="driftbox"><span>単色の動き</span><div role="group" aria-label="単色の動き" data-key="colorDrift">
-      <button type="button" data-val="off" aria-pressed="true">固定</button>
-      <button type="button" data-val="on" aria-pressed="false">ゆっくり漂う</button></div></div>
-    <div class="bowlbox wide" id="bowlbox" hidden>
-      <div class="ctl"><label for="bowlDepth">ボウルの深さ <output id="bowlDepth-o"></output></label><input type="range" id="bowlDepth" min="0.6" max="4.5" step="0.1" value="3"></div>
-      <div class="ctl"><label for="bowlShape">ボウルの形 <output id="bowlShape-o"></output></label><input type="range" id="bowlShape" min="1" max="6" step="0.1" value="2"></div></div>
-    <div class="ctl wide" id="depthbox"><label for="depth">部屋の奥行き <output id="depth-o"></output></label><input type="range" id="depth" min="3" max="20" step="0.5" value="10"></div>
+    <div class="ctl"><label for="vol">ファイル・サンプル音量 <output id="vol-o"></output></label><input type="range" id="vol" min="0" max="1" step="0.01" value="0.6"></div>
+
+   </div>
   </div>
+  <div class="pane" id="saved" hidden><div class="section">
+  <div class="favs" role="group" aria-labelledby="fav-h">
+    <h2 id="fav-h">お気に入り</h2>
+    <form class="favform" id="fav-form" hidden><input type="text" id="fav-name" maxlength="40" aria-label="お気に入りの名前" autocomplete="off" enterkeyhint="done">
+      <button type="submit" class="src main">保存</button><button type="button" class="src" id="fav-cancel">やめる</button></form>
+    <ul class="favlist" id="fav-list"></ul>
+    <p class="favempty" id="fav-empty">気に入った設定を名前をつけて保存し、ここから呼び出せます。</p>
+    <p class="favstatus" id="fav-status" role="status" hidden></p>
+  </div>
+
+    <button class="src" id="saveHere">今の設定を保存</button>
+  </div></div>
 </section>
 </div>
-
+<div id="toast" role="status" hidden></div>
 <script src="js/main.js"></script>
 </body>
 </html>
