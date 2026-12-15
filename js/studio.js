@@ -92,7 +92,7 @@ function syncStudio(){
     k==='view' || JSON.stringify(S[k])===JSON.stringify(v)));
   if(active>=0) lastLook = active;
   presets.forEach((b,i) => b.setAttribute('aria-pressed',String(i===active)));
-  $('#current').textContent = active>=0 ? looks[active].name : S.auto==='on' ? '自動遷移' : 'Custom';
+  $('#current').textContent = active>=0 ? looks[active].name : S.auto==='on' ? 'ランダム遷移' : 'Custom';
   $('#detail').textContent = (S.auto==='on' ? NAMES[AUTO.next || AUTO.cur] : S.modes.map(m=>NAMES[m]).join(' + ')) +
     '  /  ' + {box:'四角', cyl:'円筒', bowl:'ボウル'}[S.shape];
   $('#palette-name').textContent = $('[data-key="color"] [aria-pressed="true"]').title;

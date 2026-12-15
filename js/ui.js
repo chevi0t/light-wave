@@ -74,8 +74,8 @@ function syncDesc(){
   modeBoxes.forEach(b => b.parentElement.classList.toggle('now', S.auto === 'on' && b.dataset.mode === (AUTO.next || AUTO.cur)));
   let t;
   if(S.auto === 'on'){
-    t = AUTO.next ? '自動遷移：' + NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具を少しずつ入れ替えて移行中です。'
-      : '自動遷移（' + S.autoInt + ' 秒ごと、' + (autoPool().length === ALL_MODES.length ? '全パターン' : '選んだパターン') + 'を順に）：' + NAMES[AUTO.cur] + '。' + DESC[AUTO.cur];
+    t = AUTO.next ? NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具を少しずつ入れ替えて移行中です。'
+      : S.autoInt + '秒ごとに' + (autoPool() === ALL_MODES ? '全パターン' : '選んだパターン') + 'から次の演出をランダムに選びます。現在は「' + NAMES[AUTO.cur] + '」です。' + DESC[AUTO.cur];
   } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
@@ -110,9 +110,8 @@ function stepAuto(dt){
       else syncDesc();
     }
   } else if(AUTO.t >= S.autoInt){
-    const pool = autoPool();
-    startAuto(pool[(pool.indexOf(AUTO.cur) + 1) % pool.length]);
-    AUTO.t = 0;
+    const candidates = autoPool().filter(mode => mode !== AUTO.cur);
+    startAuto(candidates[Math.floor(Math.random() * candidates.length)]);
   }
 }
 modeBoxes.forEach(b => b.addEventListener('change', () => syncModes(b)));
