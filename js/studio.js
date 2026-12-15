@@ -9,7 +9,10 @@ const looks = [
   {name:'Ember', mode:'wings', color:'dusk', shape:'box', rows:6, speed:0.65, lambda:7, amp:1.25, mist:0.48, exposure:1.45, bloom:1.3, width:1.5, angle:1, arms:2},
   {name:'Fireflies', view:'side', grid:'off', mode:'firefly', color:'lime', shape:'cyl', rows:12, speed:0.75, lambda:5, amp:1.3, mist:0.38, exposure:1.55, bloom:2.25, width:6, angle:0.5, arms:1},
   {name:'Silk Veil', view:'side', depth:9, grid:'off', mode:'silk', color:'polar', shape:'box', rows:13, speed:0.55, lambda:6, amp:1.45, mist:0.52, exposure:1.4, bloom:1.5, width:6, angle:3.5, arms:1},
-  {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1}
+  {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1},
+  {name:'Whiteout', mode:'whiteout', view:'inside', grid:'off', color:'pearl', shape:'box', depth:13, rows:13, speed:0.45, lambda:7, amp:1.35, mist:0.62, exposure:1.7, bloom:2.6, width:2, angle:7.5, arms:2},
+  {name:'Rush', mode:'rush', view:'inside', grid:'off', color:'tide', shape:'cyl', depth:15, rows:10, speed:1.25, lambda:6, amp:1.35, mist:0.43, exposure:1.4, bloom:1.5, width:2, angle:1, arms:3},
+  {name:'Vault', mode:'vault', view:'inside', grid:'off', color:'dusk', shape:'box', depth:14, rows:10, speed:0.55, lambda:5, amp:1.25, mist:0.4, exposure:1.4, bloom:1.5, width:2, angle:1.5, arms:2}
 ];
 function lookSettings(i){
   const {name, mode, ...settings} = looks[i];
@@ -76,12 +79,12 @@ function toast(message){
   toastTimer = setTimeout(()=> note.hidden=true, 2700);
 }
 
-const presets = looks.map(({name}, i) => {
+const presets = looks.map(({name, view}, i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.innerHTML = '<img alt="" src="images/'+i+'.webp"><span>'+name+'</span>'+icon('check');
   b.addEventListener('click', () => selectLook(i));
-  $('#presets').append(b);
+  $(view==='inside' ? '#inside-presets' : '#presets').append(b);
   return b;
 });
 let lastLook = 0;
@@ -92,7 +95,7 @@ function syncStudio(){
     k==='view' || JSON.stringify(S[k])===JSON.stringify(v)));
   if(active>=0) lastLook = active;
   presets.forEach((b,i) => b.setAttribute('aria-pressed',String(i===active)));
-  $('#current').textContent = active>=0 ? looks[active].name : S.auto==='on' ? '自動遷移' : 'Custom';
+  $('#current').textContent = active>=0 ? looks[active].name : S.auto==='on' ? 'ランダム遷移' : 'Custom';
   $('#detail').textContent = (S.auto==='on' ? NAMES[AUTO.next || AUTO.cur] : S.modes.map(m=>NAMES[m]).join(' + ')) +
     '  /  ' + {box:'四角', cyl:'円筒', bowl:'ボウル'}[S.shape];
   $('#palette-name').textContent = $('[data-key="color"] [aria-pressed="true"]').title;
@@ -143,7 +146,7 @@ document.addEventListener('pointercancel',finishDrag);
 /* Capture the previous state before the control writes to S. A checkbox commits on
    change, a range on input and buttons on click. Group pointer moves separately. */
 for(const [event,selector] of [
-  ['click','#presets button, #prev, #next, #shuffle, [data-view], .seg button, .favload, #color-white'],
+  ['click','.presets button, #prev, #next, #shuffle, [data-view], .seg button, .favload, #color-white'],
   ['change','[data-mode]'], ['input','input[type=range]'], ['keydown','#wheel']
 ]){
   document.addEventListener(event,e=>{
@@ -162,7 +165,7 @@ document.addEventListener('keydown', e=>{
   if(e.key==='Escape' && $('.stage').classList.contains('expanded')) expandStage(false);
   if(e.key==='f' || e.key==='F') $('#expand').click();
   if(e.key===' ' && !e.target.closest('button')){ e.preventDefault(); $('#play').click(); }
-  if(/^[1-9]$/.test(e.key)) presets[+e.key-1].click();
+  if(/^[0-9]$/.test(e.key)) presets[(+e.key || 10)-1].click();
 });
 for(const event of ['click','input','change']) document.addEventListener(event,syncStudio);
 window.addEventListener('hashchange',()=>{
