@@ -10,7 +10,7 @@ const looks = [
   {name:'Fireflies', view:'side', grid:'off', mode:'firefly', color:'lime', shape:'cyl', rows:12, speed:0.75, lambda:5, amp:1.3, mist:0.38, exposure:1.55, bloom:2.25, width:6, angle:0.5, arms:1},
   {name:'Silk Veil', view:'side', depth:9, grid:'off', mode:'silk', color:'polar', shape:'box', rows:13, speed:0.55, lambda:6, amp:1.45, mist:0.52, exposure:1.4, bloom:1.5, width:6, angle:3.5, arms:1},
   {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1},
-  {name:'Whiteout', mode:'whiteout', view:'inside', grid:'off', color:'pearl', shape:'box', depth:13, rows:13, speed:0.45, lambda:7, amp:1.35, mist:0.62, exposure:1.7, bloom:2.6, width:2, angle:7.5, arms:2},
+  {name:'Whiteout', mode:'whiteout', view:'inside', grid:'off', color:'pearl', shape:'box', depth:13, rows:13, speed:0.5, lambda:7, amp:1.35, mist:0.29, exposure:1.9, bloom:3, width:2, angle:11, arms:2},
   {name:'Rush', mode:'rush', view:'inside', grid:'off', color:'tide', shape:'cyl', depth:15, rows:10, speed:1.25, lambda:6, amp:1.35, mist:0.43, exposure:1.4, bloom:1.5, width:2, angle:1, arms:3},
   {name:'Vault', mode:'vault', view:'inside', grid:'off', color:'dusk', shape:'box', depth:14, rows:10, speed:0.55, lambda:5, amp:1.25, mist:0.4, exposure:1.4, bloom:1.5, width:2, angle:1.5, arms:2}
 ];
@@ -21,6 +21,7 @@ function lookSettings(i){
 }
 function selectLook(i, instant=false){
   const o = lookSettings(i);
+  if(o.modes[0]==='whiteout') whiteoutStart = ph;
   applySnapshot(o);
   if(instant) setView(o.view, true);
 }
