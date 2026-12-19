@@ -7,7 +7,8 @@
 const FAV_KEYS = ['grid', 'exposure', 'bloom', 'width', 'modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'reactStyle', 'beatLead', 'chorus', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
   'angle', 'arms', 'faces', 'rows', 'color', 'hue', 'sat', 'depth', 'shape', 'bowlDepth', 'bowlShape'];
 const FAV_STORE = 'light-wave.favs';
-const FAV_DEFAULT = JSON.parse(JSON.stringify(snapshot()));   /* the start-up settings, so a link only carries what differs */
+/* Older links omitted these settings when random transitions were off at 30 s. */
+const FAV_DEFAULT = {...snapshot(), auto:'off', autoInt:30};
 
 function snapshot(){
   const o = {};

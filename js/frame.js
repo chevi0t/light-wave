@@ -7,7 +7,8 @@ const STEP_RAD = 0.7, STEP_RATE = 16;          /* 拍で刻む: phase per beat, 
 let stepGoal = null, stepBeat = 0;
 /* time, sound and pattern state: once per frame, shared by the screen and the headset */
 function advance(now){
-  const dt = Math.min((now - last)/1000 || 0, 0.1); last = now;
+  const elapsed = last ? Math.max(0, (now - last)/1000) : 0;
+  const dt = Math.min(elapsed, 0.1); last = now;
   if(S.playing || AU.src === 'off') analyse(dt);
   if(S.playing){
     const live = AU.src !== 'off', sync = live && S.react.speed;
@@ -26,7 +27,7 @@ function advance(now){
     }
     AU.mom *= Math.exp(-F.pd * dt);
     autoT += dt;
-    if(S.auto === 'on') stepAuto(dt);
+    if(S.auto === 'on') stepAuto(elapsed);
     if(S.colorDrift === 'on') driftColor(dt);
   }
   if(S.playing) tm += dt;

@@ -5,13 +5,15 @@ const HX = 2, HY = 2, NC = 13, INSET = 0.03, MAX_DEPTH = 20;
 const nzFor = d => Math.floor((d - 0.4) / 0.3 + 1e-6) + 1;   /* 30 cm pitch along the depth */
 let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
-const S = {grid:'on', exposure:1, bloom:1, width:4, modes:['helix'], mix:'single', auto:'off', autoInt:30, colorDrift:'off', follow:'normal', reactStyle:'whole', beatLead:50, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false, vocal:false}, chorus:'on', angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
+const S = {grid:'on', exposure:1, bloom:1, width:4, modes:['helix'], mix:'single', auto:'on', autoInt:10, colorDrift:'off', follow:'normal', reactStyle:'whole', beatLead:50, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false, vocal:false}, chorus:'on', angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
 const DESC = {
   whiteout:'四方から交差する光がゆっくり開き、奥の小さな輪を包み込みます。「真珠」の配色で、紫の奥に赤い輪が現れます。',
   rush:'奥から手前へ光の帯が駆け抜けます。速度をマイナスにすると、光が奥へ遠ざかります。',
   vault:'左右の光が頭上で交差し、アーチが連なります。振幅でアーチの高さ、波長で間隔を変えられます。',
   firefly:'蛍が前後左右、上下に漂うと、周囲のスポットが順に交代して追いかけます。振幅で移動幅、条数で蛍の数を調整できます。',
   silk:'奥行きに沿ってスポットの向きをずらし、ビームが重なる位置を波打たせます。横から見ると、光のひだがよく見えます。',
+  bloom:'光の花びらが少しずつ開いては閉じ、輪を描いて回ります。「条数」で花びらの数を変えられます。',
+  tide:'波のように光の輪が奥へと押し寄せ、輪郭がゆらぎながらほどけていきます。',
   iris:'花びらのように重なる光が、中心の暗がりを囲んでゆっくり開閉します。',
   braid:'逆向きに進む光の束が、編み目を描きながら交差します。',
   helix:'各断面のスポットが1点に集光し、焦点が奥へ向かってらせんを描きます。',

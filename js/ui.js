@@ -19,9 +19,14 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     group.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     if(group.dataset.key === 'faces') buildFixtures();
     if(group.dataset.key === 'shape') applyShape();
-    if(group.dataset.key === 'mix') applyMix();
+    if(group.dataset.key === 'mix'){ applyMix(); applyAuto(); }
     if(group.dataset.key === 'auto') applyAuto();
-    if(group.dataset.key === 'color') $('#colorbox').classList.toggle('off', S.color !== 'single');
+    if(group.dataset.key === 'color'){
+      AUTO.palette = null;
+      AUTO.hue = 0;
+      AUTO.tint.fill(1);
+      $('#colorbox').classList.toggle('off', S.color !== 'single');
+    }
     if(group.dataset.key === 'colorDrift' && S.colorDrift === 'on' && S.color !== 'single') selectColorMode('single');
     if(group.dataset.key === 'angleAuto') angleOut.textContent = FMT.angle(S.angle);
     if(group.dataset.key === 'reactStyle') syncReactDesc();
@@ -54,7 +59,7 @@ function applyDepth(){
   if(curView) setView(curView, false); else { goal = null; cam.t[2] *= DEPTH/old; }
 }
 const angleOut = $('#angle-o');
-const NAMES = {whiteout:'白夜', rush:'光速', vault:'光の回廊', firefly:'蛍', silk:'薄絹', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
+const NAMES = {whiteout:'白夜', rush:'光速', vault:'光の回廊', firefly:'蛍', silk:'薄絹', bloom:'花冠', tide:'潮騒', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
 const ALL_MODES = modeBoxes.map(b => b.dataset.mode);
 function syncModes(changed){
@@ -66,15 +71,15 @@ function syncModes(changed){
   }
   S.modes = modeBoxes.filter(b => b.checked).map(b => b.dataset.mode);
   modeBoxes.forEach(b => b.parentElement.classList.toggle('on', b.checked));
-  /* auto: a pattern picked by hand in 単体 is where the room heads next */
   if(S.auto === 'on' && changed && changed.checked && S.mix === 'single') startAuto(changed.dataset.mode);
+  else if(changed && S.auto === 'on' && !autoPool().includes(AUTO.next || AUTO.cur)) applyAuto();
   syncDesc();
 }
 function syncDesc(){
   modeBoxes.forEach(b => b.parentElement.classList.toggle('now', S.auto === 'on' && b.dataset.mode === (AUTO.next || AUTO.cur)));
   let t;
   if(S.auto === 'on'){
-    t = AUTO.next ? NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具を少しずつ入れ替えて移行中です。'
+    t = AUTO.next ? NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具の向きと光の色を変えています。'
       : S.autoInt + '秒ごとに' + (autoPool() === ALL_MODES ? '全パターン' : '選んだパターン') + 'から次の演出をランダムに選びます。現在は「' + NAMES[AUTO.cur] + '」です。' + DESC[AUTO.cur];
   } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
@@ -88,30 +93,70 @@ function applyMix(){
 }
 /* the patterns the automatic transitions go through: the ticked ones when there are two or more, else all */
 function autoPool(){ return S.mix !== 'single' && S.modes.length > 1 ? S.modes : ALL_MODES; }
+function resetAuto(mode){
+  AUTO.cur = mode;
+  AUTO.next = AUTO.palette = null;
+  AUTO.t = AUTO.w = 0;
+}
 function applyAuto(){
   const on = S.auto === 'on';
-  $('#autobox').classList.toggle('off', !on); $('#autoInt').disabled = !on;
-  AUTO.cur = S.modes[0]; AUTO.next = null; AUTO.t = 0; AUTO.w = 0;
+  $('#autobox').classList.toggle('off', !on);
+  $('#autoInt').disabled = !on;
+  resetAuto(S.modes[0]);
+  AUTO.hue = 0;
+  AUTO.tint.fill(1);
   syncDesc();
 }
-function startAuto(m){
-  if(AUTO.next){ if(AUTO.w >= 0.5) AUTO.cur = AUTO.next; }   /* a new target mid-way: settle on the side that has most lamps */
-  AUTO.next = m === AUTO.cur ? null : m; AUTO.t = 0; AUTO.w = 0;
+function chooseOther(pool, current){
+  const choices = pool.filter(m => m !== current);
+  return choices[Math.floor(Math.random()*choices.length)];
+}
+function startAuto(target){
+  if(target){
+    resetAuto(AUTO.w >= 0.5 ? AUTO.next : AUTO.cur);
+    if(target === AUTO.cur) return;
+  }
+  AUTO.next = target || chooseOther(autoPool(), AUTO.cur);
+  if(AUTO.next === 'whiteout') whiteoutStart = ph;
+  AUTO.palette = PALETTES[S.color] ? chooseOther(Object.keys(PALETTES), S.color) : null;
+  AUTO.shift = (0.18 + Math.random()*0.24) * (Math.random() < 0.5 ? -1 : 1);
+  AUTO.w = 0;
+  AUTO.fade = Math.min(10, S.autoInt / 4);
+  AUTO.startSat = 1 - Math.min(...AUTO.tint);
   syncDesc();
 }
 function stepAuto(dt){
+  // Measure start-to-start, including the fade. Leave time for the settled pattern.
   AUTO.t += dt;
-  if(AUTO.next){
-    const u = Math.min(AUTO.t / AUTO_FADE, 1);
-    AUTO.w = u*u*(3 - 2*u);
-    if(u >= 1){
-      AUTO.cur = AUTO.next; AUTO.next = null; AUTO.w = 0;
-      if(S.mix === 'single'){ modeBoxes.forEach(b => { b.checked = b.dataset.mode === AUTO.cur; }); syncModes(); }
-      else syncDesc();
+  if(AUTO.t >= S.autoInt){
+    AUTO.t %= S.autoInt;
+    startAuto();
+  }
+  if(!AUTO.next) return;
+  const u = Math.min(AUTO.t / AUTO.fade, 1);
+  const w = u*u*(3 - 2*u);
+  const delta = (w - AUTO.w)*AUTO.shift;
+  AUTO.hue = fract(AUTO.hue + delta);
+  if(S.color === 'single' && !dragging){
+    S.hue = fract(S.hue + delta);
+    syncColor();
+  }
+  // Fade the three channel gains as well as the lamp assignments.
+  hsv(AUTO.hue, AUTO.startSat + (0.84 - AUTO.startSat)*w, 1, AUTO.tint);
+  AUTO.w = w;
+  if(u === 1){
+    if(AUTO.palette){
+      S.color = AUTO.palette;
+      AUTO.palette = null;
+      document.querySelectorAll('[data-key="color"] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.val === S.color)));
     }
-  } else if(AUTO.t >= S.autoInt){
-    const candidates = autoPool().filter(mode => mode !== AUTO.cur);
-    startAuto(candidates[Math.floor(Math.random() * candidates.length)]);
+    AUTO.cur = AUTO.next;
+    AUTO.next = null;
+    AUTO.w = 0;
+    if(S.mix === 'single'){
+      modeBoxes.forEach(b => { b.checked = b.dataset.mode === AUTO.cur; });
+      syncModes();
+    } else syncDesc();
   }
 }
 modeBoxes.forEach(b => b.addEventListener('change', () => syncModes(b)));

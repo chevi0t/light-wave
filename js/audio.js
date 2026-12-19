@@ -283,7 +283,8 @@ function histAgo(sec, j){
       before it, the movement earlier still (moveNow).
    While no clear pulse is found (ambient, talking, a break) only strong, isolated onsets fire. */
 const ENV_HZ = 60, ENV_LEN = 480, ODF_DELAY = 0.035;   /* the spectrum's window shows a hit about this late */
-const BT = {actS:0, actL:0, env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow:0, flip:0, cs:new Float32Array(ENV_LEN), at:0, acc:0, prev:null, odfAvg:0,
+const FAST_BPM = 110;
+const BT = {fast:false, peak:0, lightPeriod:0, audioTime:null, actS:0, actL:0, env:new Float32Array(ENV_LEN), low:new Float32Array(ENV_LEN), lowNow:0, flip:0, cs:new Float32Array(ENV_LEN), at:0, acc:0, prev:null, odfAvg:0,
             acT:0, period:0.5, conf:0, lock:0, near:0, n:0, t:0,
             lastBeat:-9, next:Infinity, predicted:false, fired:false, moved:false, mean:0, sd:0.01, since:1, hits:0, steady:false, taps:[], tapped:false, tapPeriod:0.5};
 /* A beat has two sides. The light (beatNow) changes at once. The movement (moveNow) cannot: the
@@ -291,7 +292,7 @@ const BT = {actS:0, actL:0, env:new Float32Array(ENV_LEN), low:new Float32Array(
    is started that much earlier still, and its swing peaks on the beat instead of after it. */
 const MOVE_LEAD = 0.12;
 function moveNow(){ AU.mom += FOLLOW[S.follow].push; AU.moveN++; AU.swingT = 1; }
-function beatNow(){ AU.beat = AU.hit = 0.25 + 0.75*AU.pres; AU.beatN++;   /* weaker as a song fades out */ if(!BT.moved) moveNow(); BT.moved = false; }
+function beatNow(){ BT.since = 0; AU.beat = AU.hit = 0.25 + 0.75*AU.pres; AU.beatN++;   /* weaker as a song fades out */ if(!BT.moved) moveNow(); BT.moved = false; }
 const envAgo = i => BT.env[(BT.at - i + ENV_LEN) % ENV_LEN];
 const csAgo = i => BT.cs[(BT.at - i + ENV_LEN) % ENV_LEN];
 function tempoEstimate(){
@@ -301,7 +302,7 @@ function tempoEstimate(){
   for(let i = 0; i < N; i++){ x[i] -= m; r0 += x[i]*x[i]; }
   if(r0 < 1e-9){ BT.conf *= 0.5; return; }
   const ac = L => { let r = 0; for(let i = L; i < N; i++) r += x[i]*x[i-L]; return r / r0; };
-  const lo = Math.floor(ENV_HZ*60/180), hi = Math.ceil(ENV_HZ*60/70), r = new Float32Array(4*hi + 3);
+  const lo = Math.floor(ENV_HZ*60/180), hi = Math.ceil(ENV_HZ*60/60), r = new Float32Array(4*hi + 3);
   for(let L = lo - 1; L < r.length; L++) r[L] = ac(L);
   const rr = t => { const i = Math.round(t); return Math.max(r[i - 1], r[i], r[i + 1]); };
   let best = 0, bestS = -1;
@@ -352,6 +353,16 @@ function predictBeat(){
   }
   return BT.t + bi / ENV_HZ;
 }
+/* In fast music, wait for a real accent near or beyond the second beat.
+   Allow some frame jitter at 90 light pulses per minute. */
+function trackAccent(odf){
+  const gap = BT.since;
+  if(gap < Math.max(60/90 - 0.035, 1.8*BT.period)) return;
+  if(odf < Math.max(0.03, BT.mean + 2*BT.sd, BT.peak*(gap < 1 ? 0.5 : 0.35))) return;
+  if(gap > 1.3) BT.lightPeriod = 0;
+  else BT.lightPeriod = BT.lightPeriod ? 0.7*BT.lightPeriod + 0.3*gap : gap;
+  beatNow();
+}
 function trackBeat(dt, odfRaw){
   /* keep only what stands above the local average */
   BT.odfAvg += (odfRaw - BT.odfAvg) * (1 - Math.exp(-dt*4));
@@ -370,10 +381,25 @@ function trackBeat(dt, odfRaw){
   BT.actS += (odf - BT.actS) * (1 - Math.exp(-dt / 0.8));
   BT.actL += (odf - BT.actL) * (1 - Math.exp(-dt / 8));
   const hush = AU.fade > 0.6 || BT.actS < 0.2*BT.actL;   /* the song is ending (see 曲の終わり): no beats */
-  const steady = BT.steady;
-  if(!steady){
+  BT.peak = Math.max(odf, BT.peak*Math.exp(-dt*0.35));
+  const fast = BT.steady && !BT.tapped && Math.round(60/P) > FAST_BPM;
+  if(fast !== BT.fast){
+    BT.fast = fast;
+    BT.lightPeriod = 0;
+    if(!BT.tapped){
+      BT.lock = BT.flip = 0;
+      BT.lastBeat = BT.t;
+      BT.next = Infinity;
+      BT.predicted = BT.moved = BT.fired = false;
+    }
+  }
+  if(fast){
+    if(!hush) trackAccent(odf);
+    return;
+  }
+  if(!BT.steady){
     BT.lock *= Math.exp(-dt);
-    if(!hush && odf > BT.mean + 5*BT.sd && odf > 0.03 && BT.since > 0.35){ BT.since = 0; beatNow(); }
+    if(!hush && odf > BT.mean + 5*BT.sd && odf > 0.03 && BT.since > 0.35) beatNow();
     BT.lastBeat = BT.t; BT.next = Infinity; BT.predicted = false;
     return;
   }
@@ -420,7 +446,13 @@ function tapBeat(){
   }
   beatNow();
 }
-function resetBeat(){ BT.tapped = false; BT.taps.length = 0; BT.steady = false; BT.n = 0; BT.conf = 0; BT.lock = 0; BT.env.fill(0); BT.cs.fill(0); }
+function resetBeat(){
+  BT.tapped = BT.steady = BT.fast = BT.predicted = BT.moved = BT.fired = false;
+  BT.taps.length = BT.n = BT.conf = BT.lock = BT.flip = BT.near = 0;
+  BT.peak = BT.lightPeriod = BT.actS = BT.actL = BT.odfAvg = BT.mean = 0;
+  BT.since = 1; BT.sd = 0.01; BT.next = Infinity; BT.audioTime = BT.prev = null;
+  BT.env.fill(0); BT.cs.fill(0); BT.low.fill(0);
+}
 /* onset strength of this frame (see above) */
 function onsetStrength(d, hz){
   if(!BT.prev) BT.prev = new Uint8Array(d.length);
@@ -500,7 +532,11 @@ function analyse(dt){
       const lo = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, i / SPEC_N), hi = SPEC_LO * Math.pow(SPEC_HI / SPEC_LO, (i + 1) / SPEC_N);
       AU.specRaw[i] = band(lo, hi);
     }
-    trackBeat(dt, onsetStrength(d, hz));
+    // The visual timestep is capped for smooth motion even when rendering falls behind.
+    const now = AU.ctx.currentTime;
+    const audioDt = BT.audioTime === null ? dt : Math.min(now - BT.audioTime, 0.5);
+    BT.audioTime = now;
+    trackBeat(audioDt, onsetStrength(d, hz));
     AU.prev = rb; AU.raw = [rb, rm, rh];
     voiceRaw = voice(d, hz, dt);
   }
@@ -566,7 +602,9 @@ function analyse(dt){
     if((BT.ui = (BT.ui || 0) + dt) > 0.25){
       BT.ui = 0;
       const steady = BT.steady, locked = steady && (BT.tapped || BT.lock > 0.5);
-      mEl.bpm.textContent = (steady ? Math.round(60 / BT.period) + ' BPM ' : '— BPM ') + (BT.tapped ? 'タップ' : locked ? '追従中' : steady ? '合わせ中' : 'テンポ不明');
+      const accent = BT.lightPeriod && BT.since < 1.3 ? '強拍 ' + Math.round(60 / BT.lightPeriod) + ' BPM' : '強拍待ち';
+      const status = BT.tapped ? 'タップ' : BT.fast ? accent : locked ? '追従中' : steady ? '合わせ中' : 'テンポ不明';
+      mEl.bpm.textContent = (steady ? Math.round(60 / BT.period) + ' BPM ' : '— BPM ') + status;
       mEl.bpm.classList.toggle('lock', locked);
     }
     mEl.v.style.height = (2 + 46*AU.vocal) + 'px'; mEl.x.style.opacity = 0.15 + 0.85*AU.excite;

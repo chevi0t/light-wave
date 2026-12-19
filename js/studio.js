@@ -21,6 +21,7 @@ function lookSettings(i){
 }
 function selectLook(i, instant=false){
   const o = lookSettings(i);
+  if(instant) o.auto = S.auto;  // Start in random mode, but let a hand-picked scene play in full.
   if(o.modes[0]==='whiteout') whiteoutStart = ph;
   applySnapshot(o);
   if(instant) setView(o.view, true);

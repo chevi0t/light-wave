@@ -26,14 +26,21 @@ const PALETTES = {
 // Whiteout reveals a ruby centre beneath the pearl light as the outer rows open.
 let whiteoutStart = 0;
 const WHITEOUT_PEARL = [[0.62,0.004,0.14],[0.18,0.02,0.68],[0.52,0.46,0.94],[0.79,0.88,1.16]];
+function paletteFor(color, mode){
+  return mode==='whiteout' && color==='pearl' ? WHITEOUT_PEARL : PALETTES[color];
+}
 function pickColor(a, f, mode){
-  const palette = mode==='whiteout' && S.color==='pearl' ? WHITEOUT_PEARL : PALETTES[S.color];
+  const palette = paletteFor(S.color, mode);
   if(palette){
     const t = 1.5 + 1.5*Math.sin(a), j = Math.min(2, Math.floor(t));
-    for(let i=0; i<3; i++) colTmp[i] = palette[j][i] + (palette[j+1][i] - palette[j][i])*(t-j);
+    const to = paletteFor(AUTO.palette, mode);
+    for(let i=0; i<3; i++){
+      const c = palette[j][i] + (palette[j+1][i] - palette[j][i])*(t-j);
+      colTmp[i] = to ? c + (to[j][i] + (to[j+1][i] - to[j][i])*(t-j) - c)*AUTO.w : c;
+    }
   }
-  else if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; colTmp[0]=c[0]; colTmp[1]=c[1]; colTmp[2]=c[2]; }
-  else if(S.color === 'phase') hsv(a / TAU, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
+  else if(S.color === 'rgb'){ const c = PRIMARY[primaryOf(f)]; for(let i = 0; i < 3; i++) colTmp[i] = c[i]*AUTO.tint[i]; }
+  else if(S.color === 'phase') hsv(a / TAU + AUTO.hue, 0.82, 1, colTmp);       /* the wave's timing shown as hue */
   else { colTmp[0]=lightCol[0]; colTmp[1]=lightCol[1]; colTmp[2]=lightCol[2]; }
   /* サビ: a single colour opens up into the wave's hues */
   if(fx.excite > 0.01 && S.color === 'single'){
@@ -142,6 +149,15 @@ function fireflyAim(f){
   ev.a = target.color;
 }
 
+/* Interpolate fixed random samples along the animation phase. Nearby lamps can share
+   the same gust, and pausing or reversing the animation retraces the same path. */
+function driftNoise(x){
+  const i = Math.floor(x), t = x - i;
+  const a = fract(Math.sin(i * 127.1 + 31.7) * 43758.5453);
+  const b = fract(Math.sin((i + 1) * 127.1 + 31.7) * 43758.5453);
+  const w = t*t*t * (t * (6*t - 15) + 10);
+  return 2 * (a + (b - a) * w) - 1;
+}
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
@@ -237,6 +253,31 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.dx = rc*Math.cos(ta) - p[0]; ev.dy = rc*Math.sin(ta) - p[1];
     ev.a = arms*f.phi + k*z - 2*ph;
     ev.I = 0.10 + 0.95 * Math.pow(0.5 + 0.5*Math.cos(ev.a), 2);
+  } else if(mode === 'bloom'){
+    /* Counter-rotating targets on a smaller circle form a rosette. */
+    const breath = 0.14*k*z - 0.52*ph;
+    const turn = 0.32*ph + 0.48*driftNoise(0.21*ph + 47);
+    const petals = arms + 3;
+    const open = 0.72 + 0.22*Math.sin(breath) + 0.15*driftNoise(breath * 0.6 + 63);
+    const radius = Math.min(A*open, 1.72, 0.86*f.rxy);
+    const fringe = S.color === 'rgb' ? 0.18*(primaryOf(f) - 1) : 0;
+    const angle = petals*turn - (petals - 1)*f.phi + 0.4*Math.sin(breath) + fringe;
+    ev.dx = radius*Math.cos(angle) - p[0];
+    ev.dy = radius*Math.sin(angle) - p[1];
+    ev.a = angle - f.phi + 0.3*breath;
+    ev.I = 0.08 + 0.88*Math.pow(0.5 + 0.5*Math.cos(angle - f.phi), 3);
+  } else if(mode === 'tide'){
+    /* Each crest lights a narrow ring of beams tangent to the same moving opening. */
+    const flow = 0.65*k*z - ph;
+    const swell = driftNoise(0.24*flow + 76);
+    const crest = flow + 0.64*swell + 0.42*Math.sin(arms*f.phi + 0.35*ph);
+    const radius = Math.min(0.22 + A*(0.81 + 0.08*Math.sin(crest) + 0.19*swell), 1.7, 0.86*f.rxy);
+    const angle = f.phi + Math.acos(radius / f.rxy);
+    ev.dx = radius*Math.cos(angle) - p[0];
+    ev.dy = radius*Math.sin(angle) - p[1];
+    ev.dz = 0.28*Math.cos(crest);
+    ev.I = 0.015 + 1.8*Math.pow(0.5 + 0.5*Math.cos(crest), 8);
+    ev.a = crest + 1.4*swell + 0.4*ph;
   } else if(mode === 'wave' || mode === 'standing'){
     const psi = f.face >= 2 ? Math.PI/2 : 0;
     let off;
@@ -335,12 +376,8 @@ function reactAt(f, style){
   }
 }
 let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
-/* Automatic transitions: every S.autoInt seconds the room moves on to the next pattern. The change is
-   not a cut: for AUTO_FADE seconds the fixtures are shared out like "灯具を分担", and the share given
-   to the new pattern grows from none to all (a fixture switches once its random number f.rnd is
-   passed, so the new pattern spreads through the room as scattered lamps). */
-const AUTO_FADE = 10;
-const AUTO = {cur:'helix', next:null, t:0, w:0};
+/* Each fixture changes its target when the eased transition weight passes f.rnd. */
+const AUTO = {cur:'helix', next:null, t:0, w:0, fade:0, palette:null, hue:0, shift:0, startSat:0, tint:[1,1,1]};
 function computeBeams(ph){
   const k = TAU / S.lambda, arms = S.arms, modes = S.modes, nm = modes.length;
   const style = AU.src !== 'off' ? S.reactStyle : 'whole';
