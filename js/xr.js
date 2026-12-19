@@ -1,8 +1,8 @@
 'use strict';
 /* VR through WebXR (immersive-vr): the headset's two eyes each get the same drawing as the screen
    (drawView in frame.js), from the head pose instead of the orbit camera.
-   The viewer stands on the room's floor facing into the room; the controller trigger moves between
-   standing spots. The mist is heavy, so each eye is drawn at a reduced size that drops further
+   The viewer stands on the room's floor facing into the room. Settings are changed in VR on the
+   console (xrpanel.js): the grip shows it, the trigger works it; standing spots are chosen there too. The mist is heavy, so each eye is drawn at a reduced size that drops further
    when the headset cannot keep its frame rate. */
 
 const XR = {session:null, ref:null, floor:true, spot:0, scale:0.7, n:0, slow:0};
@@ -42,9 +42,9 @@ vrBtn.addEventListener('click', () => {
     XR.session = s; XR.n = 0; XR.slow = 0;
     if(XR.spot >= vrSpots().length) XR.spot = 0;
     vrBtn.textContent = 'VRを終了';
-    s.addEventListener('select', () => { XR.spot = (XR.spot + 1) % vrSpots().length; });
+    xpBind(s);
     s.addEventListener('end', () => {
-      XR.session = null; XR.ref = null;
+      XR.session = null; XR.ref = null; xpShow(false);
       vrBtn.textContent = 'VRで見る';
       cw = 0; last = performance.now();
       requestAnimationFrame(frame);
@@ -59,6 +59,7 @@ function xrFrame(now, f){
   const dt = advance(now);
   const pose = f.getViewerPose(XR.ref), layer = s.renderState.baseLayer;
   if(!pose || !layer) return;
+  xpFrame(f, pose);
 
   /* lower each eye's mist resolution step by step if frames run long (Quest: 72-90 Hz) */
   XR.n++; if(dt > 0.017) XR.slow++;
@@ -85,5 +86,6 @@ function xrFrame(now, f){
     const eye = [px - pos.x, py + pos.y, pz - pos.z];
     drawView(XRT, L, viewProj, eye, toRoom([m[0], m[1], m[2]]), toRoom([m[4], m[5], m[6]]),
       layer.framebuffer, vp.x, vp.y, vp.width, vp.height, 0);
+    xpDrawEye(view, layer, vp);
   }
 }
