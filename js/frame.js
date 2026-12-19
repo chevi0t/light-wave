@@ -3,6 +3,8 @@
    drawView() draws one eye's view, so the screen and the VR headset (xr.js) share it. */
 
 let ph = 0, tm = 0, last = 0, slow = 0, frameCount = 0, tick8 = 0;
+const AA_PX = 1;   /* least beam half-width, in render-target pixels (xr.js raises it in VR) */
+let aaPx = AA_PX;
 const STEP_RAD = 0.7, STEP_RATE = 16;          /* 拍で刻む: phase per beat, and how fast the heads get there (1/s) */
 let stepGoal = null, stepBeat = 0;
 /* time, sound and pattern state: once per frame, shared by the screen and the headset */
@@ -105,7 +107,7 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
   }
 
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
-  if(instCount) drawBeams(vp, eye, right, up, L);
+  if(instCount) drawBeams(vp, eye, right, up, L, sh);
   gl.disable(gl.BLEND);
 
   /* haze: quarter-size blur added back before tone mapping */
@@ -130,7 +132,7 @@ function drawView(T, L, vp, eye, right, up, fbo, x, y, w, h, vig){
   gl.activeTexture(gl.TEXTURE0);
 }
 
-function drawBeams(vp, eye, right, up, L){
+function drawBeams(vp, eye, right, up, L, sh){
   const {sigma, dens, r0, tanH, gain} = L;
   gl.bindVertexArray(instVAO);
   gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
@@ -140,6 +142,8 @@ function drawBeams(vp, eye, right, up, L){
     if(pr.u.u_r0) gl.uniform1f(pr.u.u_r0, r0); if(pr.u.u_tan) gl.uniform1f(pr.u.u_tan, tanH); };
   common(P.beam);   /* wall spots are intentionally not drawn: only the beams in the mist */
   gl.uniform1f(P.beam.u.u_sigma, sigma); gl.uniform1f(P.beam.u.u_dens, dens); gl.uniform1f(P.beam.u.u_time, tm); gl.uniform1f(P.beam.u.u_gain, 0.20*gain); gl.uniform1f(P.beam.u.u_open, S.shape === 'bowl' ? 1 : 0);
+  /* world size of one render-target pixel per metre of depth: vp's y row has the length of the projection's y scale */
+  gl.uniform1f(P.beam.u.u_pxw, aaPx * 2 / (sh * Math.hypot(vp[1], vp[5], vp[9])));
   gl.uniform1i(P.beam.u.u_shape, S.shape === 'bowl' ? 2 : S.shape === 'cyl' ? 1 : 0);
   if(S.shape === 'bowl') gl.uniform3f(P.beam.u.u_room, BOWL_R, S.bowlDepth, S.bowlShape); else gl.uniform3f(P.beam.u.u_room, HX, HY, DEPTH); gl.uniform1f(P.beam.u.u_rad, S.shape === 'bowl' ? BOWL_R : CYL_R);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, instCount);

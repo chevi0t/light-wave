@@ -20,7 +20,8 @@ uniform mat4 u_vp; uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; 
 ${BEAM_RADIUS}`;
 const BEAM_VS = `#version 300 es
 precision highp float;${INST_IN}
-out vec3 v_w; out float v_offset; out float v_end; flat out float v_focus; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
+uniform float u_pxw;
+out vec3 v_w; out float v_offset; out float v_end; out float v_pw; flat out float v_focus; flat out vec3 v_p; flat out vec3 v_d; flat out vec3 v_col;
 void main(){
   /* the cone meets a wall in a slanted ellipse, not at a square end: run the quad on past the
      axis' hit point so the fragment shader can trim each pixel against the room itself */
@@ -32,7 +33,10 @@ void main(){
   float tl = (a_q.x*0.5+0.5) * (i_len + over);
   /* beams that hit no wall (into the open) fade out over their last stretch instead of ending square */
   v_end = u_open > 0.5 && dot(i_n, i_n) < 0.5 ? tl/max(i_len, 1e-3) : 0.;
-  float r = beamRadius(tl, i_focus);
+  /* never thinner than about two pixels of the render target: a beam narrower than a pixel breaks up
+     into steps (most of all in VR, drawn at reduced size). The 1/r falloff keeps its total brightness. */
+  v_pw = max((u_vp*vec4(i_p + i_d*tl, 1.)).w, 0.05) * u_pxw;
+  float r = length(vec2(beamRadius(tl, i_focus), v_pw));
   vec3 side = cross(i_d, u_cam - i_p);
   float sl = length(side);
   side = sl > 1e-4 ? side/sl : vec3(0.);
@@ -43,7 +47,7 @@ void main(){
 }`;
 const BEAM_FS = `#version 300 es
 precision highp float;
-in vec3 v_w; in float v_offset; in float v_end; flat in float v_focus; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
+in vec3 v_w; in float v_offset; in float v_end; in float v_pw; flat in float v_focus; flat in vec3 v_p; flat in vec3 v_d; flat in vec3 v_col;
 uniform vec3 u_cam; uniform float u_r0; uniform float u_tan; uniform float u_sigma; uniform float u_dens; uniform float u_time; uniform float u_gain;
 uniform int u_shape; uniform vec3 u_room; uniform float u_rad;
 out vec4 o;
@@ -80,11 +84,9 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
 void main(){
   vec3 rel = v_w - v_p;
   float tl = dot(rel, v_d);
-  float r = beamRadius(tl, v_focus);
-  /* Filter a narrow waist over the pixel footprint. The 1/r falloff below
-     preserves the integrated brightness as the apparent width changes. */
-  float pixel = length(vec2(dFdx(v_offset), dFdy(v_offset)));
-  if(v_focus > 0.) r = length(vec2(r, 0.85*pixel));
+  /* widened to the pixel footprint as in the vertex shader; the 1/r falloff below
+     preserves the integrated brightness as the apparent width changes */
+  float r = length(vec2(beamRadius(tl, v_focus), v_pw));
   float s = abs(v_offset) / r;
   if(s >= 1.) discard;
   float prof = pow(1. - s*s, 1.5) * (0.8 + 1.6*exp(-s*s*44.));                 /* chord through a soft-edged cone */

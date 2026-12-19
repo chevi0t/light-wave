@@ -5,7 +5,7 @@
    console (xrpanel.js): the grip shows it, the trigger works it; standing spots are chosen there too. The mist is heavy, so each eye is drawn at a reduced size that drops further
    when the headset cannot keep its frame rate. */
 
-const XR = {session:null, ref:null, floor:true, spot:0, scale:0.7, n:0, slow:0};
+const XR = {session:null, ref:null, floor:true, spot:0, scale:0.85, cap:1, n:0, slow:0};
 const XRT = {scene:target(), bA:target(), bB:target()};   /* one set, reused for both eyes */
 const vrBtn = $('#vr'), vrMsg = $('#vrmsg');
 
@@ -33,18 +33,18 @@ vrBtn.addEventListener('click', () => {
     try{
       await gl.makeXRCompatible();
       s.updateRenderState({
-        baseLayer:new XRWebGLLayer(s, gl, {antialias:false, depth:false, framebufferScaleFactor:0.8}),
+        baseLayer:new XRWebGLLayer(s, gl, {antialias:false, depth:false, framebufferScaleFactor:1}),
         depthNear:0.05, depthFar:80
       });
       try{ XR.ref = await s.requestReferenceSpace('local-floor'); XR.floor = true; }
       catch(e){ XR.ref = await s.requestReferenceSpace('local'); XR.floor = false; }
     } catch(e){ s.end(); vrNote('VRを開始できませんでした（' + e.message + '）'); return; }
-    XR.session = s; XR.n = 0; XR.slow = 0;
+    XR.session = s; XR.n = 0; XR.slow = 0; XR.scale = 0.85; XR.cap = 1; aaPx = 1.3;
     if(XR.spot >= vrSpots().length) XR.spot = 0;
     vrBtn.textContent = 'VRを終了';
     xpBind(s);
     s.addEventListener('end', () => {
-      XR.session = null; XR.ref = null; xpShow(false);
+      XR.session = null; XR.ref = null; xpShow(false); aaPx = AA_PX;
       vrBtn.textContent = 'VRで見る';
       cw = 0; last = performance.now();
       requestAnimationFrame(frame);
@@ -61,9 +61,14 @@ function xrFrame(now, f){
   if(!pose || !layer) return;
   xpFrame(f, pose);
 
-  /* lower each eye's mist resolution step by step if frames run long (Quest: 72-90 Hz) */
+  /* each eye's mist resolution follows the frame rate (Quest: 72-90 Hz): down a step when many
+     frames run long, back up slowly while all of them keep time. Thin beams need the pixels. */
   XR.n++; if(dt > 0.017) XR.slow++;
-  if(XR.n >= 90){ if(XR.slow > 30 && XR.scale > 0.4) XR.scale *= 0.85; XR.n = 0; XR.slow = 0; }
+  if(XR.n >= 90){
+    if(XR.slow > 30 && XR.scale > 0.4){ XR.cap = XR.scale * 0.95; XR.scale *= 0.85; }   /* never climb back to a size that was too slow */
+    else if(XR.slow < 2 && XR.scale < XR.cap) XR.scale = Math.min(XR.cap, XR.scale * 1.06);
+    XR.n = 0; XR.slow = 0;
+  }
 
   /* drawing space from the headset's space: turn half round (so the headset's forward, -z, looks
      down the room's +z) and move the origin onto the chosen spot */
