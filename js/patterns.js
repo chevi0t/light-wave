@@ -352,7 +352,7 @@ function reactAt(f, style){
 }
 let autoT = 0;                       /* clock for the slow beam-angle drift, in seconds */
 /* Each fixture changes its target when the eased transition weight passes f.rnd. */
-const AUTO = {cur:'helix', next:null, t:0, w:0, fade:0, palette:null, hue:0, shift:0, startSat:0, tint:[1,1,1]};
+const AUTO = {cur:'helix', next:null, mark:0, barN:0, hotN:0, wait:0, beatN:0, t:0, w:0, fade:0, palette:null, hue:0, shift:0, startSat:0, tint:[1,1,1]};
 function computeBeams(ph){
   const k = TAU / S.lambda, arms = S.arms, modes = S.modes, nm = modes.length;
   const style = AU.src !== 'off' ? S.reactStyle : 'whole';

@@ -102,7 +102,9 @@ function syncStudio(){
   $('#driftbox').hidden = $('#colorbox').hidden = S.color!=='single';
   $('#facesbox').hidden = S.shape!=='box';
   $('#depthbox').hidden = S.shape==='bowl';
-  $('#autobox').hidden = S.auto==='off';
+  $('#autobybox').hidden = S.auto==='off';
+  $('#autobox').hidden = S.auto==='off' || S.autoBy!=='time';
+  $('#beatsbox').hidden = S.auto==='off' || S.autoBy!=='beats';
   $('#period').parentElement.hidden = S.angleAuto==='off';
   for(const r of document.querySelectorAll('input[type=range]')){
     r.style.setProperty('--filled',100*(r.value-r.min)/(r.max-r.min)+'%');
