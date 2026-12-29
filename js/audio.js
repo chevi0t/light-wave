@@ -4,7 +4,7 @@
 const AU = {ctx:null, ana:null, data:null, out:null, noise:null, src:'off', bus:null, timer:0, stream:null, node:null,
             bass:0, mid:0, high:0, level:0, beat:0, kick:0, avg:0, prev:0, since:1,
             sBass:0, sMid:0, sLevel:0, bLevel:0, mom:0, inp:null, agc:null,
-            beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, lvF:0, lvRef:0, fade:1, pres:0, hushT:0, hushed:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
+            barN:0, hot:false, hotN:0, hotT:0, hotRef:0, hotHold:0, heardT:0, exQ:0, exA:0, beatN:0, moveN:0, swing:0, swingT:0, hit:0, vocal:0, sVocal:0, center:1, stereo:false, lvF:0, lvRef:0, fade:1, pres:0, hushT:0, hushed:false, sana:null, sdata:null, exS:0, exL:0, excite:0, spec:null, specRaw:null, hist:null, histAt:0, histAcc:0};
 /* How closely the lights track the sound. Head movement (swing, beam angle, speed) uses the slow
    envelopes; brightness rises almost at once (a 25 ms time constant at "normal"), since dimming is not
    limited by motors, and falls back more slowly.
@@ -292,7 +292,13 @@ const BT = {fast:false, peak:0, lightPeriod:0, audioTime:null, actS:0, actL:0, e
    is started that much earlier still, and its swing peaks on the beat instead of after it. */
 const MOVE_LEAD = 0.12;
 function moveNow(){ AU.mom += FOLLOW[S.follow].push; AU.moveN++; AU.swingT = 1; }
-function beatNow(){ BT.since = 0; AU.beat = AU.hit = 0.25 + 0.75*AU.pres; AU.beatN++;   /* weaker as a song fades out */ if(!BT.moved) moveNow(); BT.moved = false; }
+/* Musical beats since the sound started, for changing patterns every so many beats. The light may fire
+   only every second beat (fast songs) or rest in a break, so the gap since the last one is counted in beats. */
+function countBeats(){
+  const n = BT.steady ? Math.round(BT.since / BT.period) : 1;
+  AU.barN += n >= 1 && n <= 16 ? n : 1;
+}
+function beatNow(){ countBeats(); BT.since = 0; AU.beat = AU.hit = 0.25 + 0.75*AU.pres; AU.beatN++;   /* weaker as a song fades out */ if(!BT.moved) moveNow(); BT.moved = false; }
 const envAgo = i => BT.env[(BT.at - i + ENV_LEN) % ENV_LEN];
 const csAgo = i => BT.cs[(BT.at - i + ENV_LEN) % ENV_LEN];
 function tempoEstimate(){
@@ -436,6 +442,7 @@ function tapBeat(){
   if(AU.src === 'off') return;
   const t = BT.t, T = BT.taps;
   if(T.length && t - T[T.length - 1] > 2) T.length = 0;
+  if(!T.length) BT.tap0 = t;                       /* the first tap is beat 1 */
   T.push(t); if(T.length > 8) T.shift();
   if(T.length >= 3){
     const iv = T.slice(1).map((x, i) => x - T[i]).sort((a, b) => a - b), per = iv[iv.length >> 1];
@@ -445,8 +452,10 @@ function tapBeat(){
     }
   }
   beatNow();
+  AU.barN = BT.tapped ? Math.round((t - BT.tap0) / BT.period) : T.length - 1;
 }
 function resetBeat(){
+  AU.barN = AU.hotT = AU.hotHold = AU.heardT = 0; AU.hot = false;
   BT.tapped = BT.steady = BT.fast = BT.predicted = BT.moved = BT.fired = false;
   BT.taps.length = BT.n = BT.conf = BT.lock = BT.flip = BT.near = 0;
   BT.peak = BT.lightPeriod = BT.actS = BT.actL = BT.odfAvg = BT.mean = 0;
@@ -517,6 +526,27 @@ function voice(d, hz, dt){
   VX.z += (z - VX.z) * (1 - Math.exp(-dt*6));
   return Math.min(Math.max((VX.z + 0.9) / 1.8, 0), 1);
 }
+/* Where a chorus starts and ends, for changing patterns with the song. AU.excite is eased for brightness
+   and comes a few seconds late, so this compares the last second or so (exQ) with an average of what the
+   song has been so far, about the last 40 s (exA). A chorus starts about 4 dB above that average, or 3 dB
+   if it lasts (exS, 3 s), and ends about 3 dB below its own level. AU.hotN counts both; one that has simply become the normal level (60 s)
+   ends without counting. */
+const HOT_STEP = 0.033;
+function trackSection(on, loud, dt){
+  if(!on) return;
+  AU.exQ += (loud - AU.exQ) * (1 - Math.exp(-dt / 0.8));
+  AU.heardT += dt; AU.hotT += dt;
+  if(AU.heardT < 2){ AU.exA = AU.exQ; return; }          /* let the short average fill first */
+  AU.exA += (AU.exQ - AU.exA) * (1 - Math.exp(-dt / Math.min(AU.heardT, 40)));
+  if(AU.hot){
+    if(AU.hotT < 6) AU.hotRef = Math.max(AU.hotRef, AU.exS);
+    if(AU.hotT > 60){ AU.hot = false; AU.hotT = AU.hotHold = 0; return; }
+  }
+  const change = AU.hot ? AU.exQ < AU.hotRef - HOT_STEP : AU.exQ > AU.exA + 0.045 || AU.exS > AU.exA + HOT_STEP;
+  AU.hotHold = change ? AU.hotHold + dt : 0;
+  if(AU.hotT < 8 || AU.hotHold < (AU.hot ? 0.6 : 0.4)) return;      /* also skips the start of a song */
+  AU.hot = !AU.hot; AU.hotN++; AU.hotT = AU.hotHold = 0; AU.hotRef = AU.exS;
+}
 let voiceRaw = 0;
 function analyse(dt){
   const on = AU.src !== 'off' && AU.ana && S.playing;
@@ -577,6 +607,7 @@ function analyse(dt){
   AU.exL += (loud - AU.exL) * (1 - Math.exp(-dt / Math.min(AU.exL > loud ? 40 : 25, 1 + AU.exT)));
   const ex = on ? Math.min(Math.max((AU.exS - AU.exL - 0.025) / 0.05, 0), 1) : 0;
   AU.excite += (ex - AU.excite) * (1 - Math.exp(-dt * (ex > AU.excite ? 0.8 : 0.35)));
+  trackSection(on, loud, dt);
   /* the swing of a beat: rises over MOVE_LEAD after moveNow, then settles */
   AU.swing += (AU.swingT - AU.swing) * (1 - Math.exp(-dt / (MOVE_LEAD * 0.45)));
   AU.swingT *= Math.exp(-dt / MOVE_LEAD * 0.9);

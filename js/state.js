@@ -5,7 +5,7 @@ const HX = 2, HY = 2, NC = 13, INSET = 0.03, MAX_DEPTH = 20;
 const nzFor = d => Math.floor((d - 0.4) / 0.3 + 1e-6) + 1;   /* 30 cm pitch along the depth */
 let DEPTH = 10, NZ = nzFor(DEPTH);
 const TAU = Math.PI * 2;
-const S = {grid:'on', exposure:1, bloom:1, width:4, modes:['helix'], mix:'single', auto:'on', autoInt:10, colorDrift:'off', follow:'normal', reactStyle:'whole', beatLead:50, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false, vocal:false}, chorus:'on', angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
+const S = {grid:'on', exposure:1, bloom:1, width:4, modes:['helix'], mix:'single', auto:'on', autoInt:10, autoBy:'time', autoBeats:16, colorDrift:'off', follow:'normal', reactStyle:'whole', beatLead:50, vol:0.6, react:{amp:true, bright:true, speed:true, angle:false, vocal:false}, chorus:'on', angleAuto:'off', period:16, speed:1, lambda:2.5, amp:1.3, mist:0.3, angle:4, arms:2, faces:'all', rows:10, color:'rgb', hue:0.58, sat:0.2, depth:10, shape:'box', bowlDepth:3, bowlShape:2, playing:true};
 const DESC = {
   rush:'奥から手前へ光の帯が駆け抜けます。速度をマイナスにすると、光が奥へ遠ざかります。',
   vault:'左右の光が頭上で交差し、アーチが連なります。振幅でアーチの高さ、波長で間隔を変えられます。',

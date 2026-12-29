@@ -4,7 +4,7 @@
    Loaded after ui.js: it reuses the controls' own wiring to apply a snapshot. */
 
 /* the settings a favourite holds: everything shown in the dock except sound input, volume and play/pause */
-const FAV_KEYS = ['grid', 'exposure', 'bloom', 'width', 'modes', 'mix', 'auto', 'autoInt', 'colorDrift', 'react', 'reactStyle', 'beatLead', 'chorus', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
+const FAV_KEYS = ['grid', 'exposure', 'bloom', 'width', 'modes', 'mix', 'auto', 'autoInt', 'autoBy', 'autoBeats', 'colorDrift', 'react', 'reactStyle', 'beatLead', 'chorus', 'angleAuto', 'period', 'speed', 'lambda', 'amp', 'mist',
   'angle', 'arms', 'faces', 'rows', 'color', 'hue', 'sat', 'depth', 'shape', 'bowlDepth', 'bowlShape'];
 const FAV_STORE = 'light-wave.favs';
 /* Older links omitted these settings when random transitions were off at 30 s. */

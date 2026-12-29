@@ -115,7 +115,12 @@
     <div class="seg"><span>ランダム遷移</span><div role="group" aria-label="ランダム遷移" data-key="auto">
       <button type="button" data-val="off" aria-pressed="false">オフ</button>
       <button type="button" data-val="on" aria-pressed="true">動きと色を切り替え</button></div></div>
+    <div class="seg" id="autobybox"><span>切り替えるタイミング</span><div role="group" aria-label="切り替えるタイミング" data-key="autoBy">
+      <button type="button" data-val="time" aria-pressed="true">秒数ごと</button>
+      <button type="button" data-val="beats" aria-pressed="false">拍数ごと</button>
+      <button type="button" data-val="chorus" aria-pressed="false">サビで</button></div></div>
     <div class="ctl wide" id="autobox"><label for="autoInt">切り替えの間隔 <output id="autoInt-o"></output></label><input type="range" id="autoInt" min="10" max="180" step="5" value="10"></div>
+    <div class="ctl wide" id="beatsbox"><label for="autoBeats">切り替える拍数 <output id="autoBeats-o"></output></label><input type="range" id="autoBeats" min="8" max="64" step="4" value="16"></div>
 
    </div>
   </div>

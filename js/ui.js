@@ -5,12 +5,12 @@ const FMT = {
   exposure:v => (+v).toFixed(2)+'×', bloom:v => Math.round(v*100)+' %', width:v => (+v).toFixed(1)+' cm',
   speed:v => (v > 0 ? '+' : '') + (+v).toFixed(2) + '×', lambda:v => (+v).toFixed(1) + ' m', amp:v => (+v).toFixed(2) + ' m',
   mist:v => Math.round(v*100) + ' %', angle:v => (+v).toFixed(1) + '°', arms:v => v + ' 条', depth:v => (+v).toFixed(1) + ' m', bowlDepth:v => (+v).toFixed(1) + ' m',
-  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', beatLead:v => v + ' ms', autoInt:v => v + ' 秒', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
+  bowlShape:v => (+v).toFixed(1) + (v <= 1.3 ? '（すり鉢）' : v < 1.8 ? '（とがり気味）' : v <= 2.2 ? '（丸底）' : v < 3.5 ? '（平たい丸底）' : '（平底）'), period:v => v + ' 秒', beatLead:v => v + ' ms', autoInt:v => v + ' 秒', autoBeats:v => v + ' 拍（' + v/4 + ' 小節）', vol:v => Math.round(v*100) + ' %', rows:v => S.shape === 'box' ? v + ' 列' : arcCols() + ' 列'
 };
 for(const key of Object.keys(FMT)){
   const el = $('#' + key), out = $('#' + key + '-o');
   const sync = () => { S[key] = +el.value; out.textContent = FMT[key](el.value); };
-  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'bowlDepth' || key === 'bowlShape') applyBowl(key); if(key === 'rows') buildFixtures(); if(key === 'autoInt') syncModes(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
+  el.addEventListener('input', () => { sync(); if(key === 'depth') applyDepth(); if(key === 'bowlDepth' || key === 'bowlShape') applyBowl(key); if(key === 'rows') buildFixtures(); if(key === 'autoInt' || key === 'autoBeats') syncModes(); if(key === 'vol' && AU.out) AU.out.gain.setTargetAtTime(S.vol, AU.ctx.currentTime, 0.02); }); sync();
 }
 document.querySelectorAll('.seg [data-key]').forEach(group => {
   group.addEventListener('click', e => {
@@ -21,6 +21,7 @@ document.querySelectorAll('.seg [data-key]').forEach(group => {
     if(group.dataset.key === 'shape') applyShape();
     if(group.dataset.key === 'mix'){ applyMix(); applyAuto(); }
     if(group.dataset.key === 'auto') applyAuto();
+    if(group.dataset.key === 'autoBy'){ syncAutoClock(); syncDesc(); }
     if(group.dataset.key === 'color'){
       AUTO.palette = null;
       AUTO.hue = 0;
@@ -80,7 +81,8 @@ function syncDesc(){
   let t;
   if(S.auto === 'on'){
     t = AUTO.next ? NAMES[AUTO.cur] + ' → ' + NAMES[AUTO.next] + '。灯具の向きと光の色を変えています。'
-      : S.autoInt + '秒ごとに' + (autoPool() === ALL_MODES ? '全パターン' : '選んだパターン') + 'から次の演出をランダムに選びます。現在は「' + NAMES[AUTO.cur] + '」です。' + DESC[AUTO.cur];
+      : {time:S.autoInt + '秒ごとに', beats:'曲の' + S.autoBeats + '拍ごとに', chorus:'サビの入りと終わりで'}[S.autoBy] + (autoPool() === ALL_MODES ? '全パターン' : '選んだパターン') + 'から次の演出をランダムに選びます。'
+        + (S.autoBy === 'time' ? '' : '音が入っていないあいだは' + S.autoInt + '秒ごとです。') + '現在は「' + NAMES[AUTO.cur] + '」です。' + DESC[AUTO.cur];
   } else t = S.modes.length === 1 ? DESC[S.modes[0]]
     : S.modes.map(m => NAMES[m]).join('＋') + '：' + (S.mix === 'split'
       ? '灯具を市松状に割り当て、各パターンを同時に動かしています。'
@@ -103,34 +105,65 @@ function applyAuto(){
   $('#autobox').classList.toggle('off', !on);
   $('#autoInt').disabled = !on;
   resetAuto(S.modes[0]);
+  syncAutoClock();
   AUTO.hue = 0;
   AUTO.tint.fill(1);
   syncDesc();
+}
+/* line the count of beats up with the song's, and forget chorus changes from before */
+function syncAutoClock(){
+  AUTO.mark = Math.floor(AU.barN / S.autoBeats) * S.autoBeats;
+  AUTO.barN = AU.barN; AUTO.hotN = AU.hotN; AUTO.wait = 0;
+}
+/* Is it time to change? Returns how long the change should take in seconds, or 0. By the music, the
+   change starts on a beat and is over in a beat or two; with no music to follow, the seconds count. */
+function autoDue(dt){
+  const beats = S.autoBy === 'beats';
+  const heard = AU.src !== 'off' && (beats ? BT.steady && BT.since < 12 : AU.hushT < 12);
+  if(S.autoBy === 'time' || !heard){
+    /* with sound but no clear tempo, wait about as long as the beats would have taken */
+    if(AUTO.t < (beats && AU.src !== 'off' ? Math.max(S.autoInt, S.autoBeats*0.7) : S.autoInt)) return 0;
+    AUTO.t %= S.autoInt;
+    return Math.min(10, S.autoInt / 4);
+  }
+  const beat = BT.steady ? BT.period : 0.6;
+  if(beats){
+    if(AU.barN < AUTO.barN) AUTO.mark = 0;                     /* a new song, or taps, started the count again */
+    AUTO.barN = AU.barN;
+    if(AU.barN - AUTO.mark < S.autoBeats) return 0;
+    AUTO.mark = Math.floor(AU.barN / S.autoBeats) * S.autoBeats;
+    AUTO.t = 0;
+    return 2*beat;
+  }
+  if(AUTO.hotN === AU.hotN){ AUTO.beatN = AU.beatN; return 0; }
+  AUTO.wait += dt;                                             /* hold on for the next beat, but not for long */
+  if(AU.beatN === AUTO.beatN && AUTO.wait < 0.8) return 0;
+  AUTO.hotN = AU.hotN; AUTO.wait = AUTO.t = 0;
+  return beat;
 }
 function chooseOther(pool, current){
   const choices = pool.filter(m => m !== current);
   return choices[Math.floor(Math.random()*choices.length)];
 }
-function startAuto(target){
-  if(target){
+function startAuto(target, fade){
+  if(target || AUTO.next){
     resetAuto(AUTO.w >= 0.5 ? AUTO.next : AUTO.cur);
     if(target === AUTO.cur) return;
+    if(target) AUTO.mark += S.autoBeats;       /* a hand-picked pattern stays past the next change */
   }
   AUTO.next = target || chooseOther(autoPool(), AUTO.cur);
   AUTO.palette = PALETTES[S.color] ? chooseOther(Object.keys(PALETTES), S.color) : null;
   AUTO.shift = (0.18 + Math.random()*0.24) * (Math.random() < 0.5 ? -1 : 1);
   AUTO.w = 0;
-  AUTO.fade = Math.min(10, S.autoInt / 4);
+  AUTO.fade = fade || Math.min(10, S.autoInt / 4);
   AUTO.startSat = 1 - Math.min(...AUTO.tint);
   syncDesc();
 }
 function stepAuto(dt){
   // Measure start-to-start, including the fade. Leave time for the settled pattern.
   AUTO.t += dt;
-  if(AUTO.t >= S.autoInt){
-    AUTO.t %= S.autoInt;
-    startAuto();
-  }
+  const fade = autoDue(dt);
+  if(fade) startAuto(null, fade);
   if(!AUTO.next) return;
   const u = Math.min(AUTO.t / AUTO.fade, 1);
   const w = u*u*(3 - 2*u);

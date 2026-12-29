@@ -118,8 +118,11 @@ function xpLayout(){
     L.push(xpHead('合成方法', y + 2)); y += 42;
     const mix = xpSeg('mix').map(b => xpEl(b)); y = xpGrid(mix, X, y, W, 3, 56); L.push(...mix);
     L.push(xpHead('ランダム遷移', y + 2)); y += 42;
-    const au = xpSeg('auto').map(b => xpEl(b)); xpGrid(au, X, y, 760, 2, 56); L.push(...au);
-    if(S.auto === 'on'){ const r = xpRange('autoInt'); Object.assign(r, {x:820, y:y - 30, w:420, h:86}); L.push(r); }
+    const au = xpSeg('auto').map(b => xpEl(b)); y = xpGrid(au, X, y, 760, 2, 56); L.push(...au);
+    if(S.auto === 'on'){
+      const by = xpSeg('autoBy').map(b => xpEl(b)); xpGrid(by, X, y, 760, 3, 56); L.push(...by);
+      if(S.autoBy !== 'chorus'){ const r = xpRange(S.autoBy === 'beats' ? 'autoBeats' : 'autoInt'); Object.assign(r, {x:820, y:y - 30, w:420, h:86}); L.push(r); }
+    }
   } else if(tab === '動き'){
     const rs = ['speed', 'amp', 'lambda', 'arms', 'angle', 'width'].map(xpRange);
     xpGrid(rs, X, y, W, 2, 92, 26); L.push(...rs);
