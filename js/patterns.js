@@ -155,7 +155,7 @@ function driftNoise(x){
   return 2 * (a + (b - a) * w) - 1;
 }
 const hash = (a, b) => fract(Math.sin(a*127.1 + b*311.7 + 17.3) * 43758.5453);
-/* 光で象る: figures drawn with the beams themselves. Straight strokes (star, torii) come from the few lamps
+/* 光で象る: figures drawn with the beams themselves. The straight strokes of the star come from the few lamps
    that sit where a stroke meets the wall. strokeTol: how far off such a lamp may be, in metres, so that
    every stroke still finds one when the columns are sparse. */
 const strokeTol = () => Math.max(0.19, 0.55*(S.shape === 'box' ? 3.6/Math.max(S.rows - 1, 1) : TAU*(S.shape === 'bowl' ? BOWL_R : CYL_R)/colCount));
@@ -247,28 +247,6 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.dx = 0.99*f.rxy*Math.cos(to) - p[0]; ev.dy = 0.99*f.rxy*Math.sin(to) - p[1];
     ev.I = 2.6*near((q - i)*step*f.rxy, Math.min(strokeTol()*1.6, step*f.rxy*0.45))*(0.3 + 0.7*Math.pow(0.5 + 0.5*Math.cos(k*z - ph), 2));
     ev.a = i*step + 0.4*k*z - 0.5*ph;
-  } else if(mode === 'torii'){
-    /* A row of gates coming closer: two posts, a lintel and a tie beam, each a straight beam. */
-    const bowl = S.shape === 'bowl', x = p[0], y = p[1], along = bowl ? -y : z, side = x < 0 ? -1 : 1;
-    const gap = Math.max(1.2, 0.36*S.lambda), row = near((fract(along/gap + 0.12*ph) - 0.5)*gap, 0.22);
-    const w = Math.min(1.45, 0.85*A), tol = strokeTol(), snap = tol > 0.25 ? 1 : 0;     /* sparse columns: bend the beam onto the stroke */
-    const post = near(Math.abs(x) - w, tol);
-    let bar, tie;
-    if(bowl){
-      /* standing up out of the dish: posts straight up, the bars across at the rim */
-      bar = Math.abs(x) > 1.6 ? near(S.bowlDepth - 0.12 - z, 0.24) : 0; tie = Math.abs(x) > 1.6 ? near(S.bowlDepth - 0.75 - z, 0.2) : 0;
-      if(Math.max(bar, tie) > 0){ ev.dx = -side; ev.dy = 0; ev.I = 1.5*bar + 0.9*tie; }
-      else { ev.dx = ev.dy = 0; ev.dz = 1; ev.I = 0.8*post; }
-    } else {
-      const wall = Math.abs(x) > 1;
-      bar = wall ? near(y - 1.12, tol) : 0; tie = wall ? near(y - 0.5, tol) : 0;
-      const up = Math.abs(y) > 1.3 ? post : 0;
-      if(up > Math.max(bar, tie)){ ev.dx = snap*(side*w - x); ev.dy = -Math.sign(y)*2*HY; ev.I = up*(y < 0 ? 1 : 0.35); }
-      else { ev.dx = -side*2*HX; ev.dy = snap*((bar >= tie ? 1.12 : 0.5) - y); ev.I = Math.max(1.5*bar, 0.9*tie); }
-    }
-    ev.I *= 3*row;
-    ev.a = 0.7*Math.sin(0.5*k*along - ph) + (Math.max(bar, tie) > 0 ? 0.8 : 0);
-    return;
   } else if(mode === 'moon'){
     const lit = slice(f, ph), age = fract(0.045*ph + 0.2);
     ev.I = 0;
@@ -282,15 +260,6 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.dx = -p[0]; ev.dy = -p[1];
     if(lit > 0.004){ drawOutline(f, HEART, Math.min(1.5, 0.2 + 0.85*A)*(0.88 + 0.14*beat), 0.05*Math.sin(0.5*ph), 0.65); ev.I *= lit*(1.5 + 1.3*beat); }
     ev.a = 0.5 + 0.7*Math.sin(TAU*touch.u) + 0.4*Math.sin(0.3*ph);
-  } else if(mode === 'butterfly'){
-    /* Beams through the body fill four wings; the angle they span opens and closes. */
-    const w = 0.5*k*z - 1.6*ph, open = 0.5 + 0.5*Math.sin(w + 0.4*Math.sin(w)), lift = Math.min(0.3, 0.12*A)*Math.sin(w + 1.2);
-    const q = (Math.atan2(Math.abs(p[1] - lift), Math.abs(p[0])) - 0.12)/(0.18 + 0.85*open);
-    ev.dx = -p[0]; ev.dy = lift - p[1];
-    /* with a single column per wall no lamp sits in a wing: light them all rather than go dark */
-    ev.I = (colCount <= 5 ? 0.5 : smoothGate(q*8)*smoothGate((1.06 - q)*8)*(0.35 + 0.9*Math.exp(-(((q - 0.93)/0.1)**2))))
-      *(S.shape === 'bowl' ? 1.9 : 1)*(0.12 + 2.4*Math.pow(0.5 + 0.5*Math.cos(0.5*k*z - 0.5*ph), 4));
-    ev.a = 2.4*q - 1.3 + 0.3*ph + (p[1] > 0 ? 0.6 : 0);
   } else if(mode === 'rain'){
     /* Shafts straight down from the upper lamps. The focus of each lens falls with its drop. The bowl rains upward. */
     const bowl = S.shape === 'bowl', tau = ph*0.17*(0.8 + 0.5*f.rnd) + f.rnd*7, n = Math.floor(tau), t = tau - n;
