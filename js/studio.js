@@ -12,10 +12,10 @@ const looks = [
   {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1},
   {name:'Rush', mode:'rush', view:'inside', grid:'off', color:'tide', shape:'cyl', depth:15, rows:10, speed:1.25, lambda:6, amp:1.35, mist:0.43, exposure:1.4, bloom:1.5, width:2, angle:1, arms:3},
   {name:'Vault', mode:'vault', view:'inside', grid:'off', color:'dusk', shape:'box', depth:14, rows:10, speed:0.55, lambda:5, amp:1.25, mist:0.4, exposure:1.4, bloom:1.5, width:2, angle:1.5, arms:2},
-  {name:'Star', mode:'star', group:'figure', grid:'off', color:'neon', shape:'cyl', rows:12, speed:0.6, lambda:6, amp:1.3, mist:0.42, exposure:1.5, bloom:1.5, width:2.5, angle:1, arms:1},
-  {name:'Moon', mode:'moon', group:'figure', grid:'off', color:'frost', shape:'cyl', depth:6, rows:12, speed:0.6, lambda:6, amp:1.5, mist:0.42, exposure:1.3, bloom:1.3, width:2.5, angle:0.5, arms:1},
-  {name:'Heart', mode:'heart', group:'figure', grid:'off', color:'dusk', shape:'cyl', depth:6, rows:12, speed:0.8, lambda:6, amp:1.5, mist:0.42, exposure:1.3, bloom:1.3, width:2.5, angle:0.5, arms:1},
-  {name:'Rain', mode:'rain', group:'figure', grid:'off', color:'frost', shape:'cyl', rows:12, speed:0.8, lambda:6, amp:1.3, mist:0.45, exposure:1.8, bloom:1.5, width:4, angle:0.5, arms:1}
+  {name:'Star', mode:'star', group:'figure', grid:'off', color:'neon', shape:'cyl', rows:13, speed:0.8, lambda:6, amp:1.4, mist:0.42, exposure:1.8, bloom:1.6, width:4, angle:0.5, arms:2},
+  {name:'Moon', mode:'moon', group:'figure', grid:'off', color:'frost', shape:'cyl', depth:8, rows:13, speed:0.9, lambda:6, amp:1.4, mist:0.42, exposure:1.5, bloom:1.4, width:2.5, angle:0.5, arms:1},
+  {name:'Heart', mode:'heart', group:'figure', grid:'off', color:'dusk', shape:'cyl', depth:8, rows:13, speed:0.9, lambda:6, amp:1.4, mist:0.42, exposure:1.8, bloom:1.5, width:2.5, angle:0.5, arms:1},
+  {name:'Rain', mode:'rain', group:'figure', grid:'off', color:'frost', shape:'box', rows:13, speed:0.8, lambda:6, amp:1.3, mist:0.42, exposure:1.9, bloom:1.5, width:5, angle:0.5, arms:1}
 ];
 function lookSettings(i){
   const {name, mode, group, ...settings} = looks[i];
