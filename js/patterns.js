@@ -89,6 +89,8 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b, focused){
   inst[o+7]=r; inst[o+8]=g; inst[o+9]=b; inst[o+10]=nx; inst[o+11]=ny; inst[o+12]=nz;
   amb[0]+=r; amb[1]+=g; amb[2]+=b;
 }
+/* patterns whose lenses focus on the point they aim at */
+const FOCUSED = new Set(['silk','firefly','rain','heart','moon']);
 const ev = {dx:0, dy:0, dz:0, I:1, a:0};
 /* Targets have their own trajectories. Compute them once, so even lamps
    with different audio delays agree on the exact same point in space. */
@@ -152,6 +154,62 @@ function driftNoise(x){
   const w = t*t*t * (t * (6*t - 15) + 10);
   return 2 * (a + (b - a) * w) - 1;
 }
+const hash = (a, b) => fract(Math.sin(a*127.1 + b*311.7 + 17.3) * 43758.5453);
+/* 光で象る: figures drawn with the beams themselves. The straight strokes of the star come from the few lamps
+   that sit where a stroke meets the wall. strokeTol: how far off such a lamp may be, in metres, so that
+   every stroke still finds one when the columns are sparse. */
+const strokeTol = () => Math.max(0.19, 0.55*(S.shape === 'box' ? 3.6/Math.max(S.rows - 1, 1) : TAU*(S.shape === 'bowl' ? BOWL_R : CYL_R)/colCount));
+const near = (d, tol) => smoothGate((tol - Math.abs(d))/0.07);
+/* one lit slice of the room that sways slowly along the depth, so the figure is seen once, not as a tunnel */
+function slice(f, ph){
+  const bowl = S.shape === 'bowl', len = bowl ? S.bowlDepth : DEPTH;
+  const at = (bowl ? 0.8 : 0.42) + (bowl ? 0.12 : 0.16)*Math.sin(0.3*ph);
+  return Math.exp(-(((f.z - at*len)/(bowl ? 0.5 : 0.8))**2));
+}
+/* Curved figures (heart, moon) are drawn by their outline. Each lamp's beam touches the outline without crossing it, so the touching
+   points pile up into a bright contour and the inside stays darker. Outlines are about 1 in radius. */
+function traced(n, at){ const c = []; for(let i = 0; i < n; i++) c.push(at(i/n)); return c; }
+const HEART = traced(96, t => { const a = TAU*t;
+  return [Math.sin(a)**3, (13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a) + 2)/16]; });
+/* new moon to full and back: the lit limb is half a circle, the edge of the shadow half an ellipse */
+const MOONS = traced(49, m => { const e = Math.cos(TAU*Math.min(Math.max(m, 0.1), 0.9)), side = m < 0.5 ? 1 : -1;
+  return traced(96, t => { const a = Math.PI*(t < 0.5 ? 0.5 - 2*t : 2*t - 1.5);
+    return [side*Math.cos(a)*(t < 0.5 ? 1 : e), Math.sin(a)]; }); });
+const touch = {x:0, y:0, w:0, u:0};
+function touchOutline(c, x, y, pref){
+  const n = c.length;
+  let best = 1e9, second = 1e9, a = c[n-1], b = c[0];
+  let g0 = (b[0]-a[0])*(y-a[1]) - (b[1]-a[1])*(x-a[0]);
+  touch.w = 0;
+  for(let i = 0; i < n; i++){
+    const d = c[(i+1)%n], g1 = (d[0]-b[0])*(y-b[1]) - (d[1]-b[1])*(x-b[0]);
+    if((g0 > 0) !== (g1 > 0)){
+      const t = g0/(g0-g1), off = Math.abs(fract((i + t)/n - pref + 0.5) - 0.5);
+      if(off < best){
+        second = best; best = off; touch.u = (i + t)/n;
+        touch.x = 0.5*((a[0]+b[0])*(1-t) + (b[0]+d[0])*t); touch.y = 0.5*((a[1]+b[1])*(1-t) + (b[1]+d[1])*t);
+      } else if(off < second) second = off;
+    }
+    a = b; b = d; g0 = g1;
+  }
+  if(best < 1) touch.w = smoothGate((second - best)/0.03);      /* dark while it moves to another part of the outline */
+}
+/* c: outline, r: size in metres, rot: turn, inner: brightness of the beams that cross the figure to reach a
+   hollow part of its outline (the notch of the heart, the inside of the crescent) */
+function drawOutline(f, c, r, rot, inner){
+  const p = f.p, cr = Math.cos(rot), sr = Math.sin(rot);
+  r *= Math.min(1, f.rxy/1.97);                    /* the bowl's lower rings are smaller than the figure */
+  const x = (p[0]*cr + p[1]*sr)/r, y = (p[1]*cr - p[0]*sr)/r;
+  touchOutline(c, x, y, f.rnd);
+  const vx = touch.x - x, vy = touch.y - y, l = Math.hypot(vx, vy) || 1;
+  let lo = 0, hi = 0;
+  for(let i = 0; i < c.length; i += 3){
+    const d = (vx*(c[i][1] - y) - vy*(c[i][0] - x))/l;
+    if(d < lo) lo = d; else if(d > hi) hi = d;
+  }
+  ev.dx = (vx*cr - vy*sr)*r; ev.dy = (vx*sr + vy*cr)*r; ev.dz = 0;
+  ev.I = touch.w*(inner + (1 - inner)*smoothGate(1.4 - Math.min(-lo, hi)/0.08));
+}
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
   ev.I = 1; ev.dz = 0;
@@ -181,6 +239,34 @@ function evalMode(mode, f, ph, k, A, arms){
     const weight = S.shape === 'box' && S.faces !== 'lr' ? (f.face === 3 ? 1.7 : f.face === 2 ? 0.6 : 0.1) : 1;
     ev.I = weight*(bowl ? 1 : 0.15 + 0.6*fromTop**3)*(0.83+0.14*Math.cos(a*2+ph));
     ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
+    return;
+  } else if(mode === 'star'){
+    /* Star polygon: a lamp near a point of the star aims straight at the point two (or more) further on. */
+    const n = arms + 4, skip = Math.floor((n - 1)/2), step = TAU/n, rot = Math.PI/2 + 0.25*ph + 0.18*k*z;
+    const q = (f.phi - rot)/step, i = Math.round(q), to = rot + (i + (f.iz%2 ? skip : -skip))*step;
+    ev.dx = 0.99*f.rxy*Math.cos(to) - p[0]; ev.dy = 0.99*f.rxy*Math.sin(to) - p[1];
+    ev.I = 2.6*near((q - i)*step*f.rxy, Math.min(strokeTol()*1.6, step*f.rxy*0.45))*(0.3 + 0.7*Math.pow(0.5 + 0.5*Math.cos(k*z - ph), 2));
+    ev.a = i*step + 0.4*k*z - 0.5*ph;
+  } else if(mode === 'moon'){
+    const lit = slice(f, ph), age = fract(0.045*ph + 0.2);
+    ev.I = 0;
+    ev.dx = -p[0]; ev.dy = -p[1];
+    if(lit > 0.004){ drawOutline(f, MOONS[Math.round(age*48)], Math.min(1.5, 0.2 + 0.85*A), -0.4, 0.55); ev.I *= 1.9*lit; }
+    ev.a = 0.8 + 0.9*Math.cos(TAU*age) + 0.35*(z - DEPTH/2);
+  } else if(mode === 'heart'){
+    /* two beats close together, then a rest */
+    const b = fract(0.16*ph), beat = Math.exp(-(((b - 0.12)/0.05)**2)) + 0.6*Math.exp(-(((b - 0.3)/0.06)**2)), lit = slice(f, ph);
+    ev.I = 0;
+    ev.dx = -p[0]; ev.dy = -p[1];
+    if(lit > 0.004){ drawOutline(f, HEART, Math.min(1.5, 0.2 + 0.85*A)*(0.88 + 0.14*beat), 0.05*Math.sin(0.5*ph), 0.65); ev.I *= lit*(1.5 + 1.3*beat); }
+    ev.a = 0.5 + 0.7*Math.sin(TAU*touch.u) + 0.4*Math.sin(0.3*ph);
+  } else if(mode === 'rain'){
+    /* Shafts straight down from the upper lamps. The focus of each lens falls with its drop. The bowl rains upward. */
+    const bowl = S.shape === 'bowl', tau = ph*0.17*(0.8 + 0.5*f.rnd) + f.rnd*7, n = Math.floor(tau), t = tau - n;
+    ev.dx = 0; ev.dy = 0;
+    if(bowl) ev.dz = 0.3 + 5*t; else ev.dy = -(0.15 + (p[1] + 1.95)*t*t);
+    ev.I = (bowl || p[1] > 0.35) && hash(f.rnd*91, n) < 0.18 + 0.2*A ? (bowl ? 0.7 : 1.1)*Math.sin(Math.PI*t)**0.7 : 0;
+    ev.a = k*z*0.6 + p[0] + 0.3*ph;
     return;
   } else if(mode === 'rush'){
     // A moving band of near-axial rays travels from the back to the entrance.
@@ -374,7 +460,7 @@ function computeBeams(ph){
       mode = auto ? (AUTO.next && f.rnd < AUTO.w ? AUTO.next : AUTO.cur)
         : modes[split ? (f.iz + f.per) % nm : 0];
       evalMode(mode, f, ph, k, A, arms);
-      focused = mode === 'silk' || mode === 'firefly';
+      focused = FOCUSED.has(mode);
       dx = ev.dx; dy = ev.dy; dz = ev.dz; I = ev.I; a = ev.a;
     } else {
       /* superposition: add each pattern's swing, multiply brightness */

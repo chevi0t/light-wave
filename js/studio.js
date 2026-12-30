@@ -11,10 +11,14 @@ const looks = [
   {name:'Silk Veil', view:'side', depth:9, grid:'off', mode:'silk', color:'polar', shape:'box', rows:13, speed:0.55, lambda:6, amp:1.45, mist:0.52, exposure:1.4, bloom:1.5, width:6, angle:3.5, arms:1},
   {name:'Nocturne', depth:15, view:'side', grid:'off', modes:['firefly','silk'], mix:'split', color:'tide', shape:'cyl', rows:12, speed:0.5, lambda:6, amp:1.35, mist:0.48, exposure:1.65, bloom:1.8, width:5, angle:0.5, arms:1},
   {name:'Rush', mode:'rush', view:'inside', grid:'off', color:'tide', shape:'cyl', depth:15, rows:10, speed:1.25, lambda:6, amp:1.35, mist:0.43, exposure:1.4, bloom:1.5, width:2, angle:1, arms:3},
-  {name:'Vault', mode:'vault', view:'inside', grid:'off', color:'dusk', shape:'box', depth:14, rows:10, speed:0.55, lambda:5, amp:1.25, mist:0.4, exposure:1.4, bloom:1.5, width:2, angle:1.5, arms:2}
+  {name:'Vault', mode:'vault', view:'inside', grid:'off', color:'dusk', shape:'box', depth:14, rows:10, speed:0.55, lambda:5, amp:1.25, mist:0.4, exposure:1.4, bloom:1.5, width:2, angle:1.5, arms:2},
+  {name:'Star', mode:'star', group:'figure', grid:'off', color:'neon', shape:'cyl', rows:12, speed:0.6, lambda:6, amp:1.3, mist:0.42, exposure:1.5, bloom:1.5, width:2.5, angle:1, arms:1},
+  {name:'Moon', mode:'moon', group:'figure', grid:'off', color:'frost', shape:'cyl', depth:6, rows:12, speed:0.6, lambda:6, amp:1.5, mist:0.42, exposure:1.3, bloom:1.3, width:2.5, angle:0.5, arms:1},
+  {name:'Heart', mode:'heart', group:'figure', grid:'off', color:'dusk', shape:'cyl', depth:6, rows:12, speed:0.8, lambda:6, amp:1.5, mist:0.42, exposure:1.3, bloom:1.3, width:2.5, angle:0.5, arms:1},
+  {name:'Rain', mode:'rain', group:'figure', grid:'off', color:'frost', shape:'cyl', rows:12, speed:0.8, lambda:6, amp:1.3, mist:0.45, exposure:1.8, bloom:1.5, width:4, angle:0.5, arms:1}
 ];
 function lookSettings(i){
-  const {name, mode, ...settings} = looks[i];
+  const {name, mode, group, ...settings} = looks[i];
   return {modes:[mode], mix:'single', auto:'off', angleAuto:'off', colorDrift:'off',
     grid:'on', faces:'all', depth:10, bowlDepth:3, bowlShape:2, view:'entrance', ...settings};
 }
@@ -79,12 +83,12 @@ function toast(message){
   toastTimer = setTimeout(()=> note.hidden=true, 2700);
 }
 
-const presets = looks.map(({name, view}, i) => {
+const presets = looks.map(({name, view, group}, i) => {
   const b = document.createElement('button');
   b.type = 'button';
   b.innerHTML = '<img alt="" src="images/'+i+'.webp"><span>'+name+'</span>'+icon('check');
   b.addEventListener('click', () => selectLook(i));
-  $(view==='inside' ? '#inside-presets' : '#presets').append(b);
+  $(group==='figure' ? '#figure-presets' : view==='inside' ? '#inside-presets' : '#presets').append(b);
   return b;
 });
 let lastLook = 0;

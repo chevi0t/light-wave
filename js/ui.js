@@ -60,7 +60,7 @@ function applyDepth(){
   if(curView) setView(curView, false); else { goal = null; cam.t[2] *= DEPTH/old; }
 }
 const angleOut = $('#angle-o');
-const NAMES = {rush:'光速', vault:'光の回廊', firefly:'蛍', silk:'薄絹', bloom:'花冠', tide:'潮騒', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール'};
+const NAMES = {rush:'光速', vault:'光の回廊', firefly:'蛍', silk:'薄絹', bloom:'花冠', tide:'潮騒', iris:'光彩', braid:'組み紐', helix:'らせん', vortex:'渦', twist:'ねじれ面', hyper:'双曲面', wings:'羽ばたき', wave:'進行波', standing:'定在波', beat:'うなり', sphere:'中空の球', worm:'ワームホール', star:'星', moon:'月', heart:'ハート', rain:'雨'};
 const modeBoxes = [...document.querySelectorAll('input[data-mode]')];
 const ALL_MODES = modeBoxes.map(b => b.dataset.mode);
 function syncModes(changed){

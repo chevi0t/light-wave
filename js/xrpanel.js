@@ -108,13 +108,13 @@ function xpLayout(){
   let y = top;
   const tab = XP_TABS[XP.tab];
   if(tab === 'シーン'){
-    const ps = [...document.querySelectorAll('#presets button, #inside-presets button')].map(b => Object.assign(xpEl(b, b.textContent.trim()), {dom:b}));
-    y = xpGrid(ps, X, y, W, 4, 104); L.push(...ps);
+    const ps = [...document.querySelectorAll('#presets button, #inside-presets button, #figure-presets button')].map(b => Object.assign(xpEl(b, b.textContent.trim()), {dom:b}));
+    y = xpGrid(ps, X, y, W, 4, 76, 10); L.push(...ps);
     const more = [xpEl($('#shuffle'), 'ランダムに選ぶ'), xpEl($('#undo'), '元に戻す'), xpEl($('#redo'), 'やり直す')];
-    xpGrid(more, X, y + 4, W, 3, 60); L.push(...more);
+    xpGrid(more, X, y + 4, W, 3, 56); L.push(...more);
   } else if(tab === 'パターン'){
     const ch = modeBoxes.map(b => xpEl(b, b.parentElement.textContent.trim()));
-    y = xpGrid(ch, X, y, W, 6, 62, 10); L.push(...ch);
+    y = xpGrid(ch, X, y, W, 8, 62, 10); L.push(...ch);
     L.push(xpHead('合成方法', y + 2)); y += 42;
     const mix = xpSeg('mix').map(b => xpEl(b)); y = xpGrid(mix, X, y, W, 3, 56); L.push(...mix);
     L.push(xpHead('ランダム遷移', y + 2)); y += 42;
