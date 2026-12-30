@@ -90,7 +90,7 @@ function writeInst(k, px,py,pz, dx,dy,dz, r,g,b, focused){
   amb[0]+=r; amb[1]+=g; amb[2]+=b;
 }
 /* patterns whose lenses focus on the point they aim at */
-const FOCUSED = new Set(['silk','firefly','rain','heart','moon']);
+const FOCUSED = new Set(['silk','firefly','star','moon','heart','rain']);
 const ev = {dx:0, dy:0, dz:0, I:1, a:0};
 /* Targets have their own trajectories. Compute them once, so even lamps
    with different audio delays agree on the exact same point in space. */
@@ -155,60 +155,55 @@ function driftNoise(x){
   return 2 * (a + (b - a) * w) - 1;
 }
 const hash = (a, b) => fract(Math.sin(a*127.1 + b*311.7 + 17.3) * 43758.5453);
-/* 光で象る: figures drawn with the beams themselves. The straight strokes of the star come from the few lamps
-   that sit where a stroke meets the wall. strokeTol: how far off such a lamp may be, in metres, so that
-   every stroke still finds one when the columns are sparse. */
+/* 光で象る: solid figures that turn and travel through the room, so they hold up from every side.
+   They live in their own frame: x right, y up and z along the depth, from the figure's centre.
+   In the bowl, whose axis stands upright on screen, they float above the rim. */
+const STAR_AXES = [[0,1,1.618],[0,1,-1.618],[1,1.618,0],[1,-1.618,0],[1.618,0,1],[-1.618,0,1]].map(v => v.map(c => c/1.902));   /* 12 spikes, evenly spread */
+const fig = {x:0, y:0, z:0};
+/* how far a lamp may sit from a ray it draws, in metres, so that sparse columns still find one */
 const strokeTol = () => Math.max(0.19, 0.55*(S.shape === 'box' ? 3.6/Math.max(S.rows - 1, 1) : TAU*(S.shape === 'bowl' ? BOWL_R : CYL_R)/colCount));
-const near = (d, tol) => smoothGate((tol - Math.abs(d))/0.07);
-/* one lit slice of the room that sways slowly along the depth, so the figure is seen once, not as a tunnel */
-function slice(f, ph){
-  const bowl = S.shape === 'bowl', len = bowl ? S.bowlDepth : DEPTH;
-  const at = (bowl ? 0.8 : 0.42) + (bowl ? 0.12 : 0.16)*Math.sin(0.3*ph);
-  return Math.exp(-(((f.z - at*len)/(bowl ? 0.5 : 0.8))**2));
+const figZ = f => S.shape === 'bowl' ? -f.p[1] : f.z;
+function seeFrom(f, cx, cy, cz){              /* the lamp as seen from the figure's centre */
+  const bowl = S.shape === 'bowl';
+  fig.x = f.p[0] - cx; fig.y = (bowl ? f.z - S.bowlDepth - 1 : f.p[1]) - cy; fig.z = figZ(f) - cz;
 }
-/* Curved figures (heart, moon) are drawn by their outline. Each lamp's beam touches the outline without crossing it, so the touching
-   points pile up into a bright contour and the inside stays darker. Outlines are about 1 in radius. */
-function traced(n, at){ const c = []; for(let i = 0; i < n; i++) c.push(at(i/n)); return c; }
-const HEART = traced(96, t => { const a = TAU*t;
-  return [Math.sin(a)**3, (13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a) + 2)/16]; });
-/* new moon to full and back: the lit limb is half a circle, the edge of the shadow half an ellipse */
-const MOONS = traced(49, m => { const e = Math.cos(TAU*Math.min(Math.max(m, 0.1), 0.9)), side = m < 0.5 ? 1 : -1;
-  return traced(96, t => { const a = Math.PI*(t < 0.5 ? 0.5 - 2*t : 2*t - 1.5);
-    return [side*Math.cos(a)*(t < 0.5 ? 1 : e), Math.sin(a)]; }); });
-const touch = {x:0, y:0, w:0, u:0};
-function touchOutline(c, x, y, pref){
-  const n = c.length;
-  let best = 1e9, second = 1e9, a = c[n-1], b = c[0];
-  let g0 = (b[0]-a[0])*(y-a[1]) - (b[1]-a[1])*(x-a[0]);
-  touch.w = 0;
+function aimFrom(x, y, z){                    /* from there to a point of the figure */
+  x -= fig.x; y -= fig.y; z -= fig.z;
+  ev.dx = x;
+  if(S.shape === 'bowl'){ ev.dy = -z; ev.dz = y; } else { ev.dy = y; ev.dz = z; }
+}
+/* An outline swelled into a solid: slices parallel to it shrink toward the front and the back, thick deep.
+   c: points with their outward normal. */
+function outline(n, at){
+  const c = [];
   for(let i = 0; i < n; i++){
-    const d = c[(i+1)%n], g1 = (d[0]-b[0])*(y-b[1]) - (d[1]-b[1])*(x-b[0]);
-    if((g0 > 0) !== (g1 > 0)){
-      const t = g0/(g0-g1), off = Math.abs(fract((i + t)/n - pref + 0.5) - 0.5);
-      if(off < best){
-        second = best; best = off; touch.u = (i + t)/n;
-        touch.x = 0.5*((a[0]+b[0])*(1-t) + (b[0]+d[0])*t); touch.y = 0.5*((a[1]+b[1])*(1-t) + (b[1]+d[1])*t);
-      } else if(off < second) second = off;
-    }
-    a = b; b = d; g0 = g1;
+    const a = at(TAU*(i - 0.5)/n), b = at(TAU*(i + 0.5)/n), m = at(TAU*i/n);
+    let nx = b[1] - a[1], ny = a[0] - b[0];
+    if(nx*m[0] + ny*m[1] < 0){ nx = -nx; ny = -ny; }
+    c.push([m[0], m[1], nx, ny, nx*m[0] + ny*m[1]]);
   }
-  if(best < 1) touch.w = smoothGate((second - best)/0.03);      /* dark while it moves to another part of the outline */
+  return c;
 }
-/* c: outline, r: size in metres, rot: turn, inner: brightness of the beams that cross the figure to reach a
-   hollow part of its outline (the notch of the heart, the inside of the crescent) */
-function drawOutline(f, c, r, rot, inner){
-  const p = f.p, cr = Math.cos(rot), sr = Math.sin(rot);
-  r *= Math.min(1, f.rxy/1.97);                    /* the bowl's lower rings are smaller than the figure */
-  const x = (p[0]*cr + p[1]*sr)/r, y = (p[1]*cr - p[0]*sr)/r;
-  touchOutline(c, x, y, f.rnd);
-  const vx = touch.x - x, vy = touch.y - y, l = Math.hypot(vx, vy) || 1;
-  let lo = 0, hi = 0;
-  for(let i = 0; i < c.length; i += 3){
-    const d = (vx*(c[i][1] - y) - vy*(c[i][0] - x))/l;
-    if(d < lo) lo = d; else if(d > hi) hi = d;
+const HEART = outline(72, a => [Math.sin(a)**3, (13*Math.cos(a) - 5*Math.cos(2*a) - 2*Math.cos(3*a) - Math.cos(4*a) + 2)/16]);
+const GLOBE = outline(48, a => [Math.sin(a), Math.cos(a)]);
+const touch = {x:0, y:0, z:0, w:0};
+/* The point where a beam from (x, y, z) grazes the solid on the slice at angle s. Beams that only graze
+   pile up into a bright skin and leave the inside darker. pref (0..1) shares the skin out among the lamps. */
+function graze(c, thick, x, y, z, s, pref){
+  const n = c.length, cs = Math.cos(s), sn = Math.sin(s), a = thick*cs, b = sn*(thick*sn - z);
+  const g = q => a*(q[2]*(cs*q[0] - x) + q[3]*(cs*q[1] - y)) + b*q[4];
+  let best = 9, second = 9, p = c[n-1], g0 = g(p);
+  for(let i = 0; i < n; i++){
+    const q = c[i], g1 = g(q);
+    if((g0 > 0) !== (g1 > 0)){
+      const t = g0/(g0 - g1), off = Math.abs(fract((i - 1 + t)/n - pref + 0.5) - 0.5);
+      if(off < best){ second = best; best = off; touch.x = cs*(p[0] + (q[0] - p[0])*t); touch.y = cs*(p[1] + (q[1] - p[1])*t); }
+      else if(off < second) second = off;
+    }
+    p = q; g0 = g1;
   }
-  ev.dx = (vx*cr - vy*sr)*r; ev.dy = (vx*sr + vy*cr)*r; ev.dz = 0;
-  ev.I = touch.w*(inner + (1 - inner)*smoothGate(1.4 - Math.min(-lo, hi)/0.08));
+  touch.z = thick*sn;
+  touch.w = best < 1 ? smoothGate((second - best)/0.04) : 0;     /* dark while it moves to another part of the skin */
 }
 function evalMode(mode, f, ph, k, A, arms){
   const p = f.p, z = f.z;
@@ -241,32 +236,82 @@ function evalMode(mode, f, ph, k, A, arms){
     ev.a = 0.95*Math.sin(a*0.77 + ph*0.65) + offset - 0.38;
     return;
   } else if(mode === 'star'){
-    /* Star polygon: a lamp near a point of the star aims straight at the point two (or more) further on. */
-    const n = arms + 4, skip = Math.floor((n - 1)/2), step = TAU/n, rot = Math.PI/2 + 0.25*ph + 0.18*k*z;
-    const q = (f.phi - rot)/step, i = Math.round(q), to = rot + (i + (f.iz%2 ? skip : -skip))*step;
-    ev.dx = 0.99*f.rxy*Math.cos(to) - p[0]; ev.dy = 0.99*f.rxy*Math.sin(to) - p[1];
-    ev.I = 2.6*near((q - i)*step*f.rxy, Math.min(strokeTol()*1.6, step*f.rxy*0.45))*(0.3 + 0.7*Math.pow(0.5 + 0.5*Math.cos(k*z - ph), 2));
-    ev.a = i*step + 0.4*k*z - 0.5*ph;
+    /* Rays through one point make a star with spikes on every side. Only lamps close to one of its turning
+       axes are lit. The stars circle the room one behind the other. */
+    const bowl = S.shape === 'bowl', n = bowl ? 1 : arms + 1, span = bowl ? 4.4 : DEPTH;
+    const u = figZ(f)/span + (bowl ? 0.5 : 0), j = Math.min(n - 1, Math.max(0, Math.floor(u*n)));
+    const th = 0.6*ph + j*2.4, r = Math.min(1, 0.5*A), sway = 0.32*Math.sin(0.5*ph + j*1.9);
+    seeFrom(f, r*Math.cos(th), r*Math.sin(th), ((j + 0.5 + sway)/n - (bowl ? 0.5 : 0))*span);
+    const l = Math.hypot(fig.x, fig.y, fig.z);
+    const t1 = 0.7*ph + j, t2 = 0.45*ph + j*1.3, c1 = Math.cos(t1), s1 = Math.sin(t1), c2 = Math.cos(t2), s2 = Math.sin(t2);
+    const x1 = (fig.x*c1 - fig.y*s1)/l, y1 = (fig.x*s1 + fig.y*c1)/l, z0 = fig.z/l;
+    const x = x1*c2 - z0*s2, z = x1*s2 + z0*c2;
+    let top = 0, axis = 0;
+    for(let q = 0; q < STAR_AXES.length; q++){ const v = STAR_AXES[q], d = Math.abs(x*v[0] + y1*v[1] + z*v[2]); if(d > top){ top = d; axis = q; } }
+    const off = Math.acos(Math.min(top, 1))*l;               /* metres from the ray, at the lamp */
+    aimFrom(0, 0, 0);
+    ev.I = (bowl ? 4.5 : 3.2)*smoothGate((strokeTol()*1.15 - off)/0.12)*smoothGate((5.5 - l)/2.5)*(0.65 + 0.35*Math.sin(3.1*ph + axis*2.1 + j));
+    ev.a = j*1.7 + axis*0.35 + 0.4*ph;
+    return;
   } else if(mode === 'moon'){
-    const lit = slice(f, ph), age = fract(0.045*ph + 0.2);
-    ev.I = 0;
-    ev.dx = -p[0]; ev.dy = -p[1];
-    if(lit > 0.004){ drawOutline(f, MOONS[Math.round(age*48)], Math.min(1.5, 0.2 + 0.85*A), -0.4, 0.55); ev.I *= 1.9*lit; }
-    ev.a = 0.8 + 0.9*Math.cos(TAU*age) + 0.35*(z - DEPTH/2);
+    const bowl = S.shape === 'bowl', r = Math.min(1.35, 0.25 + 0.7*A);
+    seeFrom(f, 0.28*Math.sin(0.41*ph), 0.22*Math.sin(0.63*ph), (bowl ? 0 : DEPTH/2) + (bowl ? 0.6 : Math.max(0, DEPTH/2 - 2))*Math.sin(0.27*ph));
+    const near = smoothGate((2.3 - Math.abs(fig.z))/0.9);
+    aimFrom(0, 0, 0); ev.I = 0; ev.a = 0;
+    if(near < 0.01) return;
+    /* the beams touch the globe on slices that stream from front to back while the globe turns */
+    const ct = Math.cos(0.3*ph), st = Math.sin(0.3*ph), v = fract(f.rnd*7.31 + 0.045*ph);
+    graze(GLOBE, 1, (fig.x*ct - fig.z*st)/r, fig.y/r, (fig.x*st + fig.z*ct)/r, Math.asin(1.96*v - 0.98), f.rnd);
+    const tx = touch.x*ct + touch.z*st, tz = touch.z*ct - touch.x*st;
+    aimFrom(r*tx, r*touch.y, r*tz);
+    /* the sun goes round it: only the side it reaches is lit, so the phase differs with where you stand */
+    const sun = 0.55*ph, day = tx*Math.sin(sun)*0.94 + touch.y*0.3 - tz*Math.cos(sun)*0.94;
+    ev.I = touch.w*near*smoothGate(v*14)*smoothGate((1 - v)*14)*1.3*(0.012 + smoothGate(day*1.7 + 0.1));
+    ev.a = 1.6*day - 0.5;
+    return;
   } else if(mode === 'heart'){
-    /* two beats close together, then a rest */
-    const b = fract(0.16*ph), beat = Math.exp(-(((b - 0.12)/0.05)**2)) + 0.6*Math.exp(-(((b - 0.3)/0.06)**2)), lit = slice(f, ph);
-    ev.I = 0;
-    ev.dx = -p[0]; ev.dy = -p[1];
-    if(lit > 0.004){ drawOutline(f, HEART, Math.min(1.5, 0.2 + 0.85*A)*(0.88 + 0.14*beat), 0.05*Math.sin(0.5*ph), 0.65); ev.I *= lit*(1.5 + 1.3*beat); }
-    ev.a = 0.5 + 0.7*Math.sin(TAU*touch.u) + 0.4*Math.sin(0.3*ph);
+    /* Seen along the room every beam grazes the same heart; leaning them to and fro along the depth weaves
+       a rounded body with a waist at each end. It travels the room, and each beat sends rings out both ways. */
+    const bowl = S.shape === 'bowl', b = fract(0.2*ph);
+    const beat = Math.exp(-(((b - 0.1)/0.045)**2)) + 0.6*Math.exp(-(((b - 0.28)/0.055)**2));
+    const len = bowl ? S.bowlDepth : DEPTH, zc = len*(bowl ? 0.75 : 0.45 + 0.27*Math.sin(0.3*ph));
+    const lean = (bowl ? 0 : 0.75)*((f.per + f.iz)%2 ? 1 : -1)*(0.75 + 0.25*Math.sin(0.5*ph)), to = z + 1.6*lean - zc;
+    const body = Math.exp(-((to/(bowl ? 0.8 : 1.15))**2)), run = Math.abs(to) - 1 - 7*Math.max(0, b - 0.1);
+    const ring = b > 0.1 ? 0.55*Math.exp(-((run/0.3)**2))*(1 - b)**1.5 : 0, I = body*(0.75 + 0.9*beat) + ring;
+    ev.dx = -p[0]; ev.dy = -p[1]; ev.I = 0; ev.a = 0;
+    if(I > 0.01){
+      const r = Math.min(1.5, 0.3 + 0.8*A)*(0.72 + 0.2*body + 0.13*beat)*Math.min(1, f.rxy/1.97);
+      const turn = 0.3*Math.sin(0.55*ph) + 0.12*Math.sin(1.1*to - 1.3*ph), ct = Math.cos(turn), st = Math.sin(turn);
+      graze(HEART, 1, (p[0]*ct + p[1]*st)/r, (p[1]*ct - p[0]*st)/r, 0, 0, fract(f.rnd + 0.03*ph));
+      ev.dx = r*(touch.x*ct - touch.y*st) - p[0]; ev.dy = r*(touch.x*st + touch.y*ct) - p[1];
+      ev.dz = lean*Math.hypot(ev.dx, ev.dy);
+      ev.I = touch.w*1.15*I;
+      ev.a = 0.9*touch.y + 0.8*to - 0.7*ph;
+    }
   } else if(mode === 'rain'){
-    /* Shafts straight down from the upper lamps. The focus of each lens falls with its drop. The bowl rains upward. */
-    const bowl = S.shape === 'bowl', tau = ph*0.17*(0.8 + 0.5*f.rnd) + f.rnd*7, n = Math.floor(tau), t = tau - n;
-    ev.dx = 0; ev.dy = 0;
-    if(bowl) ev.dz = 0.3 + 5*t; else ev.dy = -(0.15 + (p[1] + 1.95)*t*t);
-    ev.I = (bowl || p[1] > 0.35) && hash(f.rnd*91, n) < 0.18 + 0.2*A ? (bowl ? 0.7 : 1.1)*Math.sin(Math.PI*t)**0.7 : 0;
-    ev.a = k*z*0.6 + p[0] + 0.3*ph;
+    /* Slanting drops from the upper lamps, blown about by gusts that run along the room. Where a heavy drop
+       lands, the floor lamps throw up a crown that spreads outward. The bowl rains upward. */
+    const bowl = S.shape === 'bowl', zz = figZ(f);
+    const gust = 0.34*A*Math.sin(0.55*k*zz - 0.9*ph), side = 0.2*A*Math.sin(0.43*ph + 0.35*k*zz);
+    ev.a = k*zz*0.6 + p[0] + 0.3*ph;
+    if(bowl || p[1] > 0.2){
+      const tau = ph*(0.55 + 0.35*f.rnd) + f.rnd*7, n = Math.floor(tau), t = tau - n, fall = bowl ? 0.3 + 6*t : 0.15 + (p[1] + 1.95)*t*t;
+      if(bowl){ ev.dx = gust*fall; ev.dy = side*fall; ev.dz = fall; } else { ev.dx = side*fall; ev.dy = -fall; ev.dz = gust*fall; if(ev.dx*p[0] > 0 && Math.abs(p[0]) > 1) ev.dx = 0; }
+      ev.I = hash(f.rnd*91, n) < 0.12 + 0.1*A ? 1.7*smoothGate(t*7)*(1 - t)**1.3 : 0;
+      return;
+    }
+    const cell = 2.4, j = Math.floor(z/cell);
+    let I = 0, sum = 1e-6; ev.dx = 0; ev.dy = 1; ev.dz = 0;
+    for(let q = j - 1; q <= j + 1; q++){
+      const tau = 0.42*ph + hash(q, 5), n = Math.floor(tau), t = tau - n;
+      const dx = p[0] - 1.9*(hash(q, n) - 0.5), dz = z - (q + 0.2 + 0.6*hash(n, q))*cell, d = Math.hypot(dx, dz);
+      const w = Math.exp(-(((d - 0.15 - 2.1*t)/0.24)**2))*(1 - t)**1.6;
+      I = Math.max(I, w); sum += w; ev.dx += w*0.75*dx/(d + 0.1); ev.dz += w*0.75*dz/(d + 0.1);
+    }
+    ev.dx /= sum; ev.dz /= sum;                /* where two crowns meet, the lamps lean between them */
+    ev.I = p[1] < -0.9 ? 2.2*I : 0;
+    if(ev.dx*f.n[0] < 0) ev.dx = 0;
+    const l = 1.6/Math.hypot(ev.dx, ev.dy, ev.dz); ev.dx *= l; ev.dy *= l; ev.dz *= l;
     return;
   } else if(mode === 'rush'){
     // A moving band of near-axial rays travels from the back to the entrance.
